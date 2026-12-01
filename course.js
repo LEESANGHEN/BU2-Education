@@ -28,10 +28,11 @@ function renderCourseTab(){
       +'<td>'+esc(m.method)+'</td>'
       +'<td>'+m.hours+'h</td>'
       +'<td><div style="display:flex;flex-wrap:wrap;gap:4px">'+(function(){
-          var mat=(typeof COURSE_MATERIALS!=='undefined')?COURSE_MATERIALS[m.code]:null;
+          var matKey=cmMaterialKey(m);
+          var mat=(typeof COURSE_MATERIALS!=='undefined')?COURSE_MATERIALS[matKey]:null;
           if(!mat)return '<span style="color:var(--tx-faint);font-size:11px">준비중</span>';
           return Object.keys(mat).map(function(eq){
-            return '<button class="btn sm" onclick="openMaterialViewer(\''+m.code+'\',\''+eq+'\')">'+esc(CM_EQUIP_LABEL[eq]||eq.toUpperCase())+'</button>';
+            return '<button class="btn sm" onclick="openMaterialViewer(\''+matKey+'\',\''+eq+'\')">'+esc(CM_EQUIP_LABEL[eq]||eq.toUpperCase())+'</button>';
           }).join('');
         })()+'</div></td>'
       +'<td style="font-size:11px;color:var(--tx-second)">'+esc(m.resources||'')+'</td>'

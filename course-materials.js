@@ -9517,7 +9517,13 @@ var COURSE_MATERIALS={
 /* ── 뷰어 상태 및 렌더링 ── mw()/cm()(app.js)와 기존 prelearn용 슬라이드 CSS(style.css의
    .pl-slidewrap/.pl-slideimg/.pl-explain/.pl-en/.pl-nav)를 그대로 재사용한다. */
 var CM={code:null,equip:null,idx:0};
+/* 교육 자료는 자료 폴더의 코드(A~J)로 저장돼 있다. 커리큘럼에서 모듈 코드를 바꾸거나 순서를 재배열해도
+   (예: Handler Teaching이 F→G로 바뀜) 엉뚱한 자료가 열리지 않도록, 모듈의 고유 id로 자료 코드를 찾는다. */
+var CM_KEY_BY_MODULE_ID={md_a:'A',md_b:'B',md_c:'C',md_d:'D',md_e:'E',md_f:'F',md_g:'G',md_i:'H',md_j:'I',md_k:'J'};
+function cmMaterialKey(m){return CM_KEY_BY_MODULE_ID[m.id]||m.code;}
 function _cmTx(obj){if(!obj)return '';var k=langKey();return obj[k]||obj.en||'';}
+/* 자료 제목 앞의 모듈 코드("F. ")는 자료 제작 당시 코드라 현재 커리큘럼 코드와 다를 수 있어 화면에서는 뺀다 */
+function _cmTitle(mat){return _cmTx(mat.title).replace(/^[A-Z]\.\s*/,'');}
 
 /* ── 음성 설명(TTS) — Google Cloud Text-to-Speech로 미리 생성해둔 mp3 파일을 재생한다
    (관련 자료/<설비군>/<모듈코드>/audio/slide-NNN-<언어>.mp3, 슬라이드 순번 NNN은 1부터
@@ -9606,7 +9612,7 @@ function renderMaterialViewer(){
   var chNavLbl=CM_CHAPTER_NAV_LABEL[langKey()]||CM_CHAPTER_NAV_LABEL.en;
   mw(
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:16px">'
-      +'<div class="mtit" style="margin-bottom:0;flex:1 1 auto">'+esc(_cmTx(mat.title))+' — '+esc(CM_EQUIP_LABEL[CM.equip]||CM.equip.toUpperCase())+'</div>'
+      +'<div class="mtit" style="margin-bottom:0;flex:1 1 auto">'+esc(_cmTitle(mat))+' — '+esc(CM_EQUIP_LABEL[CM.equip]||CM.equip.toUpperCase())+'</div>'
       +'<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;white-space:nowrap">'
         +'<span style="font-size:12px;color:var(--tx-second)">'+esc(CM_LANG_LABEL[langKey()]||CM_LANG_LABEL.en)+':</span>'
         +'<select onchange="cmSetLang(this.value)" style="width:auto">'+langOpts+'</select>'
