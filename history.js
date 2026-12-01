@@ -43,11 +43,12 @@ function renderHistoryTab(){
       +'<td><span class="grpbadge" style="background:'+ot.color+'">'+esc(ot.label)+'</span></td>'
       +'<td>'+esc(r.t.org||'')+'</td>'
       +'<td>'+esc(r.t.country||'')+'</td>'
+      +'<td>'+esc(r.a.equipment?trainingEquipName(r.a.equipment):(primaryEquip(r.t)?trainingEquipName(primaryEquip(r.t)):'-'))+'</td>'
       +'<td>'+esc(lvLbl(r.a.level))+'</td>'
       +'<td style="font-size:11px">'+esc(r.a.trainerSign||'')+'</td>'
       +'<td style="font-size:11px">'+esc(r.a.partLeadSign||'')+'</td>'
       +'<td style="font-size:11px">'+(r.a.level===3?(r.a.followUpDone?('완료 · '+esc(r.a.followUpDate||'')):'대기'):'-')+'</td>'
-      +'<td>'+(r.t.name?('<button class="btn sm gsh" onclick="openCertificate(\''+esc(r.a.traineeId)+'\','+(Number(r.a.level)||0)+')">🎓 이수증</button>'):'-')+'</td>'
+      +'<td>'+(r.t.name?('<button class="btn sm gsh" onclick="openCertificate(\''+esc(r.a.traineeId)+'\','+(Number(r.a.level)||0)+',\''+esc(r.a.equipment||primaryEquip(r.t))+'\')">🎓 이수증</button>'):'-')+'</td>'
     +'</tr>';
   }).join('');
 
@@ -79,7 +80,7 @@ function renderHistoryTab(){
       +'<span>Level 승인 이력 ('+apprList.length+'건)</span>'
       +'<button class="btn sm" onclick="exportApprovalsCSV()">⬇ CSV 내보내기</button>'
     +'</div>'
-      +'<table class="dtbl sm"><thead><tr><th style="width:100px">승인일자</th><th>이름</th><th>구분</th><th>소속</th><th>국가</th><th style="width:70px">Level</th><th style="width:100px">교육담당자</th><th style="width:100px">파트장</th><th style="width:120px">Follow-Up(L3)</th><th style="width:90px">이수증</th></tr></thead><tbody>'+(apprRows||'<tr><td colspan="10" class="empty">이력이 없습니다.</td></tr>')+'</tbody></table>'
+      +'<table class="dtbl sm"><thead><tr><th style="width:100px">승인일자</th><th>이름</th><th>구분</th><th>소속</th><th>국가</th><th>설비</th><th style="width:70px">Level</th><th style="width:100px">교육담당자</th><th style="width:100px">파트장</th><th style="width:120px">Follow-Up(L3)</th><th style="width:90px">이수증</th></tr></thead><tbody>'+(apprRows||'<tr><td colspan="11" class="empty">이력이 없습니다.</td></tr>')+'</tbody></table>'
     +'</div>'
     +'<div class="td-section"><div class="td-sectitle" style="display:flex;justify-content:space-between">'
       +'<span>방문 이력 (완료/취소, '+visitList.length+'건)</span>'
@@ -146,9 +147,9 @@ function downloadCSV(filename,csv){
   document.body.removeChild(a);URL.revokeObjectURL(url);
 }
 function exportApprovalsCSV(){
-  var head=['승인일자','이름','구분','소속','국가','Level','교육담당자','파트장','그룹장','심사위원','Follow-Up완료','Follow-Up일자'];
+  var head=['승인일자','이름','구분','소속','국가','설비','Level','교육담당자','파트장','그룹장','심사위원','Follow-Up완료','Follow-Up일자'];
   var rows=[head].concat(historyApprovals().map(function(r){
-    return [r.a.approvalDate,r.t.name,orgType(r.t.orgType||'branch').label,r.t.org,r.t.country,lvLbl(r.a.level),r.a.trainerSign,r.a.partLeadSign,r.a.groupLeadSign||'',r.a.committeeSign||'',r.a.level===3?(r.a.followUpDone?'Y':'N'):'',r.a.level===3?(r.a.followUpDate||''):''];
+    return [r.a.approvalDate,r.t.name,orgType(r.t.orgType||'branch').label,r.t.org,r.t.country,(r.a.equipment?trainingEquipName(r.a.equipment):(primaryEquip(r.t)?trainingEquipName(primaryEquip(r.t)):'')),lvLbl(r.a.level),r.a.trainerSign,r.a.partLeadSign,r.a.groupLeadSign||'',r.a.committeeSign||'',r.a.level===3?(r.a.followUpDone?'Y':'N'):'',r.a.level===3?(r.a.followUpDate||''):''];
   }));
   downloadCSV('교육이력_Level승인_'+todayStr()+'.csv',toCSV(rows));
 }

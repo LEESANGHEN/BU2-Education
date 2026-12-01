@@ -40,7 +40,8 @@ function renderTraineeTab(){
       +'<td>'+esc(t.org||'-')+'</td>'
       +'<td>'+esc(t.country||'-')+(t.region?(' · '+esc(t.region)):'')+'</td>'
       +'<td>'+esc(t.position||'-')+'</td>'
-      +'<td>'+[1,2,3].map(function(lv){return levelChip(t.id,lv);}).join('')+'</td>'
+      +'<td style="font-size:11px">'+(traineeEquipments(t).map(function(e){return esc(trainingEquipName(e));}).join('<br>')||'-')+'</td>'
+      +'<td>'+[1,2,3].map(function(lv){return levelChip(t.id,lv,primaryEquip(t));}).join('')+(traineeEquipments(t).length>1?'<div style="font-size:10px;color:var(--tx-second);margin-top:2px">첫 설비 기준 · 상세에서 설비별 확인</div>':'')+'</td>'
       +'<td>'+(curLv>=1?('<span class="lv-cur-badge">L'+curLv+' 승인</span>'):'<span class="lv-cur-badge none">미승인</span>')+'</td>'
       +'<td>'+(lastVisit?esc(lastVisit.startDate+' ~ '+lastVisit.endDate):'-')+'</td>'
       +'<td onclick="event.stopPropagation()"><button class="btn sm admin-only-btn" style="display:none" onclick="openTraineeModal(\''+t.id+'\')">편집</button> <button class="btn sm red admin-only-btn" style="display:none" onclick="deleteTrainee(\''+t.id+'\')">삭제</button></td>'
@@ -49,14 +50,14 @@ function renderTraineeTab(){
 
   wrap.innerHTML='<div class="sum-row">'+cards+'</div>'
     +'<div class="tbl-wrap"><table class="dtbl"><thead><tr>'
-      +'<th>이름</th><th>구분</th><th>소속</th><th>국가/지역</th><th>직책</th>'
+      +'<th>이름</th><th>구분</th><th>소속</th><th>국가/지역</th><th>직책</th><th>교육 설비</th>'
       +'<th>Level 진행률 (L1 · L2 · L3)</th><th>현재 승인 Level</th><th>최근 방문</th><th>관리</th>'
     +'</tr></thead><tbody>'+rows+'</tbody></table></div>';
   applyAdminModeUI(); // innerHTML로 새로 삽입된 편집/삭제 버튼(.admin-only-btn)에 현재 모드를 즉시 반영
 }
-function levelChip(traineeId,level){
-  var prog=levelProgress(traineeId,level);
-  var appr=approvalOf(traineeId,level);
+function levelChip(traineeId,level,eq){
+  var prog=levelProgress(traineeId,level,eq);
+  var appr=approvalOf(traineeId,level,eq);
   var cls='lvchip';
   if(appr&&appr.status==='approved')cls+=' done';
   else if(prog.pct===100)cls+=' wait';
@@ -89,7 +90,7 @@ function openTraineeModal(id,afterSave){
       +'<div class="fg"><label class="fl">이메일</label><input type="text" id="t_email" value="'+esc(t.email||'')+'"></div>'
     +'</div>'
     +'<div class="fr" style="grid-template-columns:1fr 1fr 1fr">'
-      +'<div class="fg"><label class="fl">교육 설비</label><select id="t_equipment"><option value="">-</option>'+EQUIPMENT_LIST.map(function(e){return '<option value="'+e.id+'"'+(t.equipment===e.id?' selected':'')+'>'+esc(e.name)+'</option>';}).join('')+'</select></div>'
+      +'<div class="fg"><label class="fl">교육 설비 (여러 개 선택 가능 · 첫 번째가 기본)</label><div style="display:flex;flex-wrap:wrap;gap:4px 12px;padding-top:4px">'+trainingEquipment().map(function(e){return '<label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="t_eq_cb" value="'+esc(e.id)+'"'+(traineeEquipments(t).indexOf(e.id)>=0?' checked':'')+'> '+esc(e.name)+'</label>';}).join('')+'</div></div>'
       +'<div class="fg"><label class="fl">방문 구분</label><select id="t_visitcat">'+VISIT_CATS.map(function(v){return '<option value="'+v.id+'"'+(t.visitCategory===v.id?' selected':'')+'>'+v.label+'</option>';}).join('')+'</select></div>'
       +'<div class="fg"><label class="fl">현 업무 경력(년)</label><input type="text" id="t_exp" value="'+esc(t.experienceYears||'')+'"></div>'
     +'</div>'
@@ -116,9 +117,10 @@ function saveTrainee(id,hasCallback){
     email:document.getElementById('t_email').value.trim(),
     visitCategory:document.getElementById('t_visitcat').value,
     experienceYears:document.getElementById('t_exp').value.trim(),
-    equipment:document.getElementById('t_equipment').value,
+    equipments:Array.prototype.slice.call(document.querySelectorAll('.t_eq_cb:checked')).map(function(el){return el.value;}),
     note:document.getElementById('t_note').value.trim()
   };
+  rec.equipment=rec.equipments[0]||'';
   if(id){
     var i=S.trainees.findIndex(function(x){return x.id===id;});
     S.trainees[i]=Object.assign({},S.trainees[i],rec);
@@ -144,18 +146,27 @@ function deleteTrainee(id){
 
 /* ── 대상자 상세: 사전학습 + Level별 체크리스트 + 승인 서명 ── */
 var _detailOpenLevel=-1;
-function openTraineeDetail(id,openLevel){
+var _curEq=''; // 대상자 상세에서 보고 있는 설비 — 이수 체크·승인이 이 설비 기준으로 저장된다
+function selectDetailEquip(eq){openTraineeDetail(window._curDetailTrainee,_detailOpenLevel,eq);}
+function openTraineeDetail(id,openLevel,eq){
   var t=trainee(id);
   if(!t)return;
+  var eqs=traineeEquipments(t);
+  if(eq!==undefined&&eq!==null)_curEq=eq;
+  else if(window._curDetailTrainee!==id||eqs.indexOf(_curEq)<0)_curEq=eqs[0]||'';
   window._curDetailTrainee=id;
   if(openLevel!=null)_detailOpenLevel=openLevel;
   var ot=orgType(t.orgType);
+  var eqBar=eqs.length>1
+    ?('<div class="subtabs" style="padding:0 0 10px">'+eqs.map(function(e){return '<button class="subtab'+(e===_curEq?' on':'')+'" onclick="selectDetailEquip(\''+esc(e)+'\')">'+esc(trainingEquipName(e))+'</button>';}).join('')+'</div>')
+    :(eqs.length===1?'<div style="font-size:12px;color:var(--tx-second);margin-bottom:8px">교육 설비: <b>'+esc(trainingEquipName(eqs[0]))+'</b></div>':'<div style="font-size:12px;color:#e0a838;margin-bottom:8px">⚠ 교육 설비가 지정되지 않았습니다 — 대상자 수정에서 설비를 선택하면 설비별로 이수·승인이 관리됩니다.</div>');
   var pre=checklistFor(1,'pre');
   var preRows=pre.map(function(it){return preItemRow(t.id,it);}).join('');
 
   var levelSections=[1,2,3].map(function(lv){return levelSection(t.id,lv);}).join('');
 
   mw('<div class="mtit">'+esc(t.name)+' <span class="grpbadge" style="background:'+ot.color+'">'+esc(ot.label)+'</span> <span style="color:var(--tx-second);font-size:12px;font-weight:400">'+esc(t.org||'')+' · '+esc(t.country||'')+'</span></div>'
+    +eqBar
     +'<div class="td-section"><div class="td-sectitle">사전 선행학습 (L1, 방문 전 자가학습)</div>'
       +renderPrelearnSummary(t)
       +'<table class="dtbl sm"><thead><tr><th style="width:60px">Level</th><th>학습 항목</th><th style="width:70px">이수</th><th style="width:120px">학습일자</th><th>비고</th></tr></thead><tbody>'+preRows+'</tbody></table>'
@@ -200,19 +211,20 @@ function applyPrelearnToChecklist(traineeId){
   var rec=findPrelearnRecord(t.name,t.org,t.id);
   if(!rec){alert('매칭되는 온라인 사전학습 기록을 찾을 수 없습니다 (이름·소속 기준).');return;}
   var courses=rec.courses||{};
-  var passedEq=Object.keys(courses).find(function(eq){return courses[eq].completedAt&&plCourseAllPassed(courses[eq],eq);});
+  var passedEq=Object.keys(courses).filter(function(eq){return courses[eq].completedAt&&plCourseAllPassed(courses[eq],eq);}).sort(function(a,b){return (a===_curEq?-1:0)-(b===_curEq?-1:0);})[0];
   if(!passedEq){alert('전체 섹션을 통과한 사전학습 기록이 없습니다. 방문 중 L1부터 교육을 진행해야 합니다.');return;}
   if(!confirm('사전학습('+equipmentName(passedEq,'ko')+') 통과 결과를 이수 체크리스트(L1, 사전학습 7개 항목)에 반영할까요?'))return;
   var pre=checklistFor(1,'pre');
   var today=todayStr();
   pre.forEach(function(it){
-    var c=completionOf(traineeId,it.id);
-    if(!c){c={id:uid('cp'),traineeId:traineeId,itemId:it.id,done:'N',trainer:'',date:'',note:''};S.completions.push(c);}
+    var c=completionOf(traineeId,it.id,passedEq);
+    if(!c){c={id:uid('cp'),traineeId:traineeId,itemId:it.id,equipment:passedEq,done:'N',trainer:'',date:'',note:''};S.completions.push(c);}
+    c.equipment=passedEq;
     c.done='Y';c.date=today;c.note='온라인 사전학습 자동반영 ('+equipmentName(passedEq,'ko')+')';
   });
   saveData();
   window._curDetailTrainee=traineeId;
-  openTraineeDetail(traineeId);
+  openTraineeDetail(traineeId,null,passedEq);
   renderTraineeTab();
 }
 /* L1 전용 — 온사이트 별도 페이지(exam.html)에서 응시한 필기평가 결과를 보여주고,
@@ -220,14 +232,14 @@ function applyPrelearnToChecklist(traineeId){
 function renderExamBlock(traineeId){
   var t=trainee(traineeId);
   if(!t)return '';
-  var eq=t.equipment;
+  var eq=_curEq||t.equipment;
   var results=(typeof findExamResults==='function'&&eq)?findExamResults(t.name,t.org,eq):[];
   var latest=results[0];
   var latestHtml=latest
     ?('<div style="font-size:12px;margin-bottom:6px">최근 응시: '+latest.score+'/'+latest.total+' ('+latest.pct+'%) · '+esc((latest.submittedAt||'').replace('T',' ').slice(0,16))+' — '+(latest.passed?'<span style="color:#4ade9a">합격</span>':'<span style="color:#e07070">미달</span>')+'</div>')
     :('<div style="font-size:12px;color:var(--tx-second);margin-bottom:6px">'+(eq?'응시 기록 없음':'대상자 정보에 교육 설비가 설정되어 있지 않습니다 — 대상자 수정에서 먼저 지정해주세요.')+'</div>');
   return '<div class="td-approve" style="margin-bottom:12px">'
-    +'<div style="font-weight:600;font-size:12px;margin-bottom:8px">📝 필기평가 (온사이트 별도 페이지 — 해당 설비 전체 문항 출제)</div>'
+    +'<div style="font-weight:600;font-size:12px;margin-bottom:8px">📝 필기평가 (온사이트 별도 페이지 — 문제은행에서 20문항 무작위 출제, 제한 30분, 서버 채점)</div>'
     +latestHtml
     +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
     +(eq?('<button class="btn sm" onclick="event.stopPropagation();openExamLinkInfo(\''+traineeId+'\')">🔗 필기평가 링크</button>'):'')
@@ -237,23 +249,25 @@ function renderExamBlock(traineeId){
 }
 function openExamLinkInfo(traineeId){
   var t=trainee(traineeId);
-  if(!t||!t.equipment){alert('대상자 정보에 교육 설비를 먼저 설정해주세요.');return;}
-  var url=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/exam.html?eq='+encodeURIComponent(t.equipment);
+  var eq=_curEq||(t&&t.equipment);
+  if(!t||!eq){alert('대상자 정보에 교육 설비를 먼저 설정해주세요.');return;}
+  var url=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/exam.html?eq='+encodeURIComponent(eq)+'&tid='+encodeURIComponent(t.id);
   mw('<div class="mtit">📝 '+esc(t.name)+' 필기평가 링크</div>'
-    +'<div style="font-size:12px;color:var(--tx-second);margin-bottom:12px">방문 당일 현장 PC에서 이 주소를 열어 감독 하에 응시하게 하세요. '+esc(equipmentName(t.equipment,'ko'))+'에 등록된 전체 문항이 출제됩니다 (섹션별 랜덤 1~2개가 아닌 전체 문항).</div>'
+    +'<div style="font-size:12px;color:var(--tx-second);margin-bottom:12px">방문 당일 현장 PC에서 이 주소를 열어 감독 하에 응시하게 하세요. '+esc(equipmentName(eq,'ko'))+' 문제은행에서 20문항이 무작위로 출제되고 제한 시간은 30분입니다. 정답은 응시자에게 공개되지 않습니다.</div>'
     +'<div class="fg"><input type="text" value="'+esc(url)+'" readonly onclick="this.select()" style="font-size:11px"></div>'
     +'<div class="mfoot"><button class="btn sm" onclick="cm()">닫기</button><button class="btn sm pri" onclick="sendExamEmailFor(\''+traineeId+'\')">📧 이메일로 전송</button></div>');
 }
 /* 필기평가 링크를 대상자 이메일로 발송한다 — 사전학습 링크 발송과 동일하게 신청서 백엔드(MailApp)를 사용한다 */
 function sendExamEmailFor(traineeId){
   var t=trainee(traineeId);
-  if(!t||!t.equipment)return;
+  var eq=_curEq||(t&&t.equipment);
+  if(!t||!eq)return;
   if(!t.email){alert('대상자 이메일이 등록되어 있지 않습니다. 대상자 정보 수정에서 먼저 입력해주세요.');return;}
   var url=(typeof getApplySheetsUrl==='function')?getApplySheetsUrl():'';
   if(!url){alert('신청서 Sheets가 연결되어 있지 않아 이메일을 보낼 수 없습니다. 상단 "⚙ 신청서 Sheets 설정"을 먼저 확인해주세요.');return;}
-  var link=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/exam.html?eq='+encodeURIComponent(t.equipment);
+  var link=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/exam.html?eq='+encodeURIComponent(eq)+'&tid='+encodeURIComponent(t.id);
   authedPost(url,{
-    action:'sendExamEmail',to:t.email,traineeName:t.name,equipmentName:equipmentName(t.equipment,'ko'),link:link
+    action:'sendExamEmail',to:t.email,traineeName:t.name,equipmentName:equipmentName(eq,'ko'),link:link
   })
     .then(function(r){return r.text();})
     .then(function(text){
@@ -266,21 +280,23 @@ function sendExamEmailFor(traineeId){
 function applyExamResultToChecklist(traineeId){
   var t=trainee(traineeId);
   if(!t)return;
-  var results=findExamResults(t.name,t.org,t.equipment);
+  var eq=_curEq||t.equipment;
+  var results=findExamResults(t.name,t.org,eq);
   var latest=results[0];
   if(!latest){alert('응시 기록이 없습니다.');return;}
   if(!latest.passed){alert('최근 응시 결과가 합격 기준(80%)에 미달합니다 ('+latest.pct+'%). 반영할 수 없습니다.');return;}
   if(!confirm('필기평가 결과('+latest.score+'/'+latest.total+', '+latest.pct+'%)를 "L1 필기평가 합격" 항목에 반영할까요?'))return;
-  var c=completionOf(traineeId,'os6');
-  if(!c){c={id:uid('cp'),traineeId:traineeId,itemId:'os6',done:'N',trainer:'',date:'',note:''};S.completions.push(c);}
+  var c=completionOf(traineeId,'os6',eq);
+  if(!c){c={id:uid('cp'),traineeId:traineeId,itemId:'os6',equipment:eq,done:'N',trainer:'',date:'',note:''};S.completions.push(c);}
+  c.equipment=eq;
   c.done='Y';c.date=todayStr();c.note='온라인 필기평가 자동반영 ('+latest.score+'/'+latest.total+', '+latest.pct+'%)';
   saveData();
   window._curDetailTrainee=traineeId;
-  openTraineeDetail(traineeId,0);
+  openTraineeDetail(traineeId,1,eq);
   renderTraineeTab();
 }
 function preItemRow(traineeId,it){
-  var c=completionOf(traineeId,it.id)||{};
+  var c=completionOf(traineeId,it.id,_curEq)||{};
   return '<tr>'
     +'<td>'+lvLbl(it.level)+'</td>'
     +'<td>'+esc(it.item)+'</td>'
@@ -291,20 +307,23 @@ function preItemRow(traineeId,it){
 }
 function levelSection(traineeId,level){
   var items=checklistFor(level,'onsite');
-  var prog=levelProgress(traineeId,level);
-  var appr=approvalOf(traineeId,level);
+  var prog=levelProgress(traineeId,level,_curEq);
+  var appr=approvalOf(traineeId,level,_curEq);
   var lv=levelDef(level)||{};
   var roles=(APPROVAL_ROLES.find(function(r){return r.level===level;})||{roles:[]}).roles;
   var open=(_detailOpenLevel===level);
 
   var rows=items.map(function(it){
-    var c=completionOf(traineeId,it.id)||{};
+    var c=completionOf(traineeId,it.id,_curEq)||{};
+    var ev=c.evidence&&/^https?:\/\//i.test(c.evidence)?c.evidence:'';
     return '<tr>'
       +'<td>'+esc(it.module)+'</td>'
       +'<td>'+esc(it.item)+'</td>'
       +'<td><input type="checkbox" '+(c.done==='Y'?'checked':'')+' onchange="setOnsiteDone(\''+traineeId+'\',\''+it.id+'\','+level+',this.checked)"></td>'
       +'<td><input type="text" placeholder="트레이너" value="'+esc(c.trainer||'')+'" onchange="setCompField(\''+traineeId+'\',\''+it.id+'\',\'trainer\',this.value)"></td>'
       +'<td><input type="date" value="'+esc(c.date||'')+'" onchange="setCompField(\''+traineeId+'\',\''+it.id+'\',\'date\',this.value)"></td>'
+      +'<td><select title="실습 평가 점수(1~5)" onchange="setCompField(\''+traineeId+'\',\''+it.id+'\',\'rating\',this.value)"><option value="">-</option>'+[1,2,3,4,5].map(function(n){return '<option value="'+n+'"'+(String(c.rating)===String(n)?' selected':'')+'>'+n+'</option>';}).join('')+'</select></td>'
+      +'<td><input type="text" placeholder="근거 링크(사진·영상 URL)" value="'+esc(c.evidence||'')+'" onchange="setCompField(\''+traineeId+'\',\''+it.id+'\',\'evidence\',this.value)">'+(ev?' <a href="'+esc(ev)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗</a>':'')+'</td>'
       +'<td><input type="text" value="'+esc(c.note||'')+'" onchange="setCompField(\''+traineeId+'\',\''+it.id+'\',\'note\',this.value)"></td>'
     +'</tr>';
   }).join('');
@@ -326,7 +345,7 @@ function levelSection(traineeId,level){
 
   var statusBadge=appr&&appr.status==='approved'
     ?('<span class="lv-cur-badge">승인 완료 · '+esc(appr.approvalDate||'')+'</span>'
-      +'<button class="btn sm gsh" onclick="event.stopPropagation();openCertificate(\''+traineeId+'\','+level+')">🎓 이수증 발급</button>')
+      +'<button class="btn sm gsh" onclick="event.stopPropagation();openCertificate(\''+traineeId+'\','+level+',\''+esc(_curEq)+'\')">🎓 이수증 발급</button>')
     :(prog.pct===100?'<span class="lv-cur-badge wait">전 항목 이수 · 승인 대기</span>':'<span class="lv-cur-badge none">진행중</span>');
 
   return '<div class="td-section">'
@@ -337,7 +356,7 @@ function levelSection(traineeId,level){
       +statusBadge
     +'</div>'
     +(open?(
-      '<table class="dtbl sm"><thead><tr><th>모듈</th><th>세부 이수 항목</th><th style="width:60px">이수</th><th style="width:110px">확인 트레이너</th><th style="width:120px">확인일자</th><th>비고</th></tr></thead><tbody>'+rows+'</tbody></table>'
+      '<table class="dtbl sm"><thead><tr><th>모듈</th><th>세부 이수 항목</th><th style="width:60px">이수</th><th style="width:110px">확인 트레이너</th><th style="width:120px">확인일자</th><th style="width:64px">평가(1~5)</th><th style="width:170px">근거 링크</th><th>비고</th></tr></thead><tbody>'+rows+'</tbody></table>'
       +(level===1?renderExamBlock(traineeId):'')
       +'<div class="td-approve">'
         +'<div class="fr" style="grid-template-columns:repeat('+Math.max(roles.length,1)+',1fr)">'+signRows+'</div>'
@@ -368,11 +387,12 @@ function setOnsiteDone(traineeId,itemId,level,checked){
 }
 function setDoneWithDate(traineeId,itemId,checked){
   window._curDetailTrainee=traineeId;
-  var c=completionOf(traineeId,itemId);
+  var c=completionOf(traineeId,itemId,_curEq);
   if(!c){
-    c={id:uid('cp'),traineeId:traineeId,itemId:itemId,done:'N',trainer:'',date:'',note:''};
+    c={id:uid('cp'),traineeId:traineeId,itemId:itemId,equipment:_curEq,done:'N',trainer:'',date:'',note:''};
     S.completions.push(c);
   }
+  c.equipment=_curEq;
   c.done=checked?'Y':'N';
   c.date=checked?todayStr():'';
   saveData();
@@ -380,19 +400,23 @@ function setDoneWithDate(traineeId,itemId,checked){
 }
 function setCompField(traineeId,itemId,field,value){
   window._curDetailTrainee=traineeId;
-  var c=completionOf(traineeId,itemId);
+  var c=completionOf(traineeId,itemId,_curEq);
   if(!c){
-    c={id:uid('cp'),traineeId:traineeId,itemId:itemId,done:'N',trainer:'',date:'',note:''};
+    c={id:uid('cp'),traineeId:traineeId,itemId:itemId,equipment:_curEq,done:'N',trainer:'',date:'',note:''};
     S.completions.push(c);
   }
+  c.equipment=_curEq;
+  if(field==='evidence'){value=String(value||'').trim();if(value&&!/^https?:\/\//i.test(value)){alert('근거 링크는 http:// 또는 https:// 로 시작하는 주소여야 합니다.');renderTraineeTab();openTraineeDetail(traineeId,_detailOpenLevel);return;}}
+  if(field==='rating')value=value===''?'':Number(value);
   c[field]=value;
   saveData();
   renderTraineeTab();
 }
 function approveLevel(traineeId,level){
   var roles=(APPROVAL_ROLES.find(function(r){return r.level===level;})||{roles:[]}).roles;
-  var existing=approvalOf(traineeId,level);
+  var existing=approvalOf(traineeId,level,_curEq);
   var rec=existing?Object.assign({},existing):{id:uid('ap'),traineeId:traineeId,level:level};
+  rec.equipment=_curEq;
   roles.forEach(function(r){
     var el=document.getElementById('appr_'+level+'_'+r);
     if(el)rec[r]=el.value.trim();
@@ -407,7 +431,10 @@ function approveLevel(traineeId,level){
     if(!confirm('서명(승인자) 미입력 항목이 있습니다 ('+missing.map(function(r){return ROLE_LBL[r];}).join(', ')+'). 그래도 저장할까요?'))return;
   }
   /* 이수 항목이 다 채워지지 않았는데 승인하면 이수증이 잘못 발급될 수 있어 한 번 더 확인한다 */
-  var pg=levelProgress(traineeId,level);
+  // 완료로 체크된 실습 항목에 확인 트레이너가 비어 있으면 누가 확인했는지 남지 않는다 — 승인 전에 알려준다
+  var noTrainer=checklistFor(level,'onsite').filter(function(it){var cc=completionOf(traineeId,it.id,_curEq);return cc&&cc.done==='Y'&&!String(cc.trainer||'').trim()&&!/자동반영/.test(cc.note||'');}).length;
+  if(noTrainer&&!confirm('완료로 체크됐지만 확인 트레이너가 비어 있는 항목이 '+noTrainer+'개 있습니다. 그래도 승인할까요?'))return;
+  var pg=levelProgress(traineeId,level,_curEq);
   if(pg.total>0&&pg.pct<100){
     if(!confirm('L'+level+' 이수 항목이 '+pg.done+'/'+pg.total+' ('+pg.pct+'%)만 체크되어 있습니다. 그래도 승인할까요?'))return;
   }
@@ -421,9 +448,9 @@ function approveLevel(traineeId,level){
   }
   if(existing){Object.assign(existing,rec);}else{S.approvals.push(rec);}
   var _t=trainee(traineeId);
-  logAudit('Level 승인',(_t?_t.name:traineeId)+' · L'+level);
+  logAudit('Level 승인',(_t?_t.name:traineeId)+(_curEq?' ('+trainingEquipName(_curEq)+')':'')+' · L'+level);
   saveData();
   window._curDetailTrainee=traineeId;
-  openTraineeDetail(traineeId,level);
+  openTraineeDetail(traineeId,level,_curEq);
   renderTraineeTab();
 }

@@ -172,22 +172,41 @@ function checklistFor(level,phase){
   return S.checklistItems.filter(function(c){return c.level===Number(level)&&c.phase===phase;})
     .sort(function(a,b){return a.order-b.order;});
 }
-function completionOf(traineeId,itemId){
-  return S.completions.find(function(c){return c.traineeId===traineeId&&c.itemId===itemId;});
+/* ── 설비별 이수/승인 ──
+   한 대상자가 여러 설비(SMTV·NBGA·QPM·FCB3D)를 교육받을 수 있어, 이수 기록(completions)과 승인(approvals)에
+   설비(equipment)를 함께 저장한다. 설비가 없는 예전 기록은 그 대상자의 첫 번째 설비 것으로 본다. */
+function trainingEquipment(){return EQUIPMENT_LIST.concat([{id:'qpm',name:'iSIS-QPM'},{id:'fcb3d',name:'iSIS-FCB3D'}]);}
+function trainingEquipName(id){var e=trainingEquipment().find(function(x){return x.id===id;});return e?e.name:(id||'-');}
+function traineeEquipments(t){
+  if(!t)return [];
+  if(Array.isArray(t.equipments)&&t.equipments.length)return t.equipments;
+  return t.equipment?[t.equipment]:[];
 }
-function approvalOf(traineeId,level){
-  return S.approvals.find(function(a){return a.traineeId===traineeId&&a.level===Number(level);});
+function primaryEquip(t){return traineeEquipments(t)[0]||'';}
+function _recEq(rec,t){return rec.equipment||primaryEquip(t);}
+function completionOf(traineeId,itemId,eq){
+  var t=trainee(traineeId);
+  var want=(eq===undefined)?primaryEquip(t):eq;
+  return S.completions.find(function(c){return c.traineeId===traineeId&&c.itemId===itemId&&_recEq(c,t)===want;});
 }
-function levelProgress(traineeId,level){
+function approvalOf(traineeId,level,eq){
+  var t=trainee(traineeId);
+  var want=(eq===undefined)?primaryEquip(t):eq;
+  return S.approvals.find(function(a){return a.traineeId===traineeId&&a.level===Number(level)&&_recEq(a,t)===want;});
+}
+function levelProgress(traineeId,level,eq){
   var items=checklistFor(level,'onsite');
   if(!items.length)return {done:0,total:0,pct:0};
-  var done=items.filter(function(it){var c=completionOf(traineeId,it.id);return c&&c.done==='Y';}).length;
+  var done=items.filter(function(it){var c=completionOf(traineeId,it.id,eq);return c&&c.done==='Y';}).length;
   return {done:done,total:items.length,pct:Math.round(done/items.length*100)};
 }
-function currentApprovedLevel(traineeId){
-  var lv=0; // 0 = 미승인, 승인된 가장 높은 단계는 1~3
+/* 승인된 가장 높은 단계(0=미승인). 설비를 지정하지 않으면 모든 설비 중 가장 높은 단계 */
+function currentApprovedLevel(traineeId,eq){
+  var lv=0,t=trainee(traineeId);
   S.approvals.forEach(function(a){
-    if(a.traineeId===traineeId&&a.status==='approved'&&a.level>lv)lv=a.level;
+    if(a.traineeId!==traineeId||a.status!=='approved'||a.level<=lv)return;
+    if(eq!==undefined&&_recEq(a,t)!==eq)return;
+    lv=a.level;
   });
   return lv;
 }
@@ -481,10 +500,11 @@ function homeComputeReminders(){
   if(soon.length&&typeof findPrelearnRecord==='function'){
     var notReady=soon.filter(function(v){
       var t=trainee(v.traineeId);
-      if(!t||!t.equipment)return false;
+      var peq=t?primaryEquip(t):'';
+      if(!peq)return false;
       var rec=findPrelearnRecord(t.name,t.org,t.id);
-      var course=rec&&rec.courses&&rec.courses[t.equipment];
-      return !(course&&course.completedAt&&plCourseAllPassed(course,t.equipment));
+      var course=rec&&rec.courses&&rec.courses[peq];
+      return !(course&&course.completedAt&&plCourseAllPassed(course,peq));
     });
     if(notReady.length)out.push({label:'7일 이내 방문 중 사전학습 미완료 '+notReady.length+'명',tab:'trainee'});
   }
@@ -500,15 +520,18 @@ function homeComputeTodos(){
   // 모든 이수 항목을 채웠는데 아직 승인하지 않은 대상자 — 승인 대기
   var waiting=[];
   (S.trainees||[]).forEach(function(t){
-    [1,2,3].forEach(function(lv){
-      var pg=levelProgress(t.id,lv);
-      var ap=approvalOf(t.id,lv);
-      if(pg.total>0&&pg.pct===100&&!(ap&&ap.status==='approved'))waiting.push({t:t,lv:lv});
+    var eqs=traineeEquipments(t);if(!eqs.length)eqs=[''];
+    eqs.forEach(function(eq){
+      [1,2,3].forEach(function(lv){
+        var pg=levelProgress(t.id,lv,eq);
+        var ap=approvalOf(t.id,lv,eq);
+        if(pg.total>0&&pg.pct===100&&!(ap&&ap.status==='approved'))waiting.push({t:t,lv:lv,eq:eq});
+      });
     });
   });
   if(waiting.length){
     var w=waiting[0];
-    out.push({n:waiting.length,cls:'red',label:'승인 대기: '+w.t.name+' L'+w.lv+(waiting.length>1?' 외 '+(waiting.length-1)+'건':''),go:"switchTab('trainee');openTraineeDetail('"+esc(w.t.id)+"',"+w.lv+")"});
+    out.push({n:waiting.length,cls:'red',label:'승인 대기: '+w.t.name+(w.eq?' ('+trainingEquipName(w.eq)+')':'')+' L'+w.lv+(waiting.length>1?' 외 '+(waiting.length-1)+'건':''),go:"switchTab('trainee');openTraineeDetail('"+esc(w.t.id)+"',"+w.lv+",'"+esc(w.eq)+"')"});
   }
   var soon=(S.visits||[]).filter(function(v){
     return v.status!=='done'&&v.status!=='cancelled'&&v.startDate>=todayS&&daysBetween(todayS,v.startDate)<=7;
