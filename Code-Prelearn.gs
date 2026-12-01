@@ -14,14 +14,24 @@
  *    - 관리자 앱의 "🧑‍🎓 사전학습 현황" 탭 → "⚙ 사전학습 Sheets 설정"에 붙여넣기
  *
  * ── 공개/관리자 액션 구분 ─────────────────────────────────────────────────
- * 공개(로그인 없이): learner(본인 기록 1건 조회), quizOverrides, upsertProgress, submitExam
- * 관리자(idToken 필요): load(전체 목록), deleteRecords, deleteExamResults, saveQuizOverrides, translate
+ * 공개(로그인 없이): learner(본인 기록 1건 조회), quizOverrides, upsertProgress, examInfo, startExam, submitExam
+ * 관리자(idToken 필요): load(전체 목록·시험 문제은행), deleteRecords, deleteExamResults, saveQuizOverrides, saveExamBank, translate
+ *
+ * ── 필기평가(시험) 방식 ───────────────────────────────────────────────
+ * 시험 문제은행(examBank)은 사전학습 퀴즈와 별도로 서버에만 저장되며, 정답은 학습자에게 내려가지 않는다.
+ * startExam: 문제은행에서 섹션별로 고르게 EXAM_SIZE문항을 무작위 추출(보기 순서도 무작위)하고 정답은 서버 캐시의
+ *            응시 세션에만 보관 → 학습자에게는 문제·보기와 제한 시간만 전달
+ * submitExam: 제출된 답을 서버가 채점·합격 판정하고 제한 시간(+유예)을 넘기면 거절한다(같은 응시의 재전송은 같은 결과를 돌려줌)
  * 학습자는 전체 목록을 내려받지 못한다 — 다른 학습자의 이름·연락처·고유 ID가 노출되지 않게 한다.
  */
 
 var SHEET_NAME = 'BU2_PRELEARN_DATA';
 var CHUNK_SIZE = 40000;
 var PASS_RATIO = 0.8;
+var EXAM_SIZE = 20;               // 1회 응시 문항 수(문제은행이 더 적으면 있는 만큼)
+var EXAM_TIME_LIMIT_SEC = 30 * 60; // 제한 시간
+var EXAM_GRACE_SEC = 60;          // 네트워크 지연 유예
+var BANK_SHEET_NAME = 'BU2_PRELEARN_EXAMBANK';
 
 var FIREBASE_WEB_API_KEY = 'AIzaSyBUiaNYIToY3I3iphbZ1SMkAaA9Z1B4zkE';
 var ALLOWED_EMAIL_DOMAIN = '@intekplus.com';
@@ -91,8 +101,9 @@ function _readState_() {
 }
 
 /* 새 내용을 먼저 덮어쓰고 남는 행만 지운다(clearContents 후 쓰면 그 사이 읽는 요청이 빈 목록을 본다) */
-function _writeState_(obj) {
-  var sh = _getSheet_();
+function _writeState_(obj) { _writeJsonTo_(_getSheet_(), obj); }
+
+function _writeJsonTo_(sh, obj) {
   var raw = JSON.stringify(obj);
   var rows = [];
   for (var i = 0; i < raw.length; i += CHUNK_SIZE) {
@@ -103,6 +114,27 @@ function _writeState_(obj) {
   sh.getRange(1, 1, rows.length, 1).setValues(rows);
   if (prevLast > rows.length) sh.getRange(rows.length + 1, 1, prevLast - rows.length, 1).clearContent();
 }
+
+/* 시험 문제은행 — 정답이 들어 있으므로 학습자 응답에 섞이지 않도록 일반 상태와 별도 시트에 둔다 */
+function _getBankSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(BANK_SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(BANK_SHEET_NAME);
+    try { sh.hideSheet(); } catch (e) {}
+  }
+  return sh;
+}
+function _readBank_() {
+  var sh = _getBankSheet_();
+  var lastRow = sh.getLastRow();
+  if (lastRow < 1) return {};
+  var vals = sh.getRange(1, 1, lastRow, 1).getValues();
+  var raw = vals.map(function (r) { return r[0] || ''; }).join('');
+  if (!raw) return {};
+  try { return JSON.parse(raw) || {}; } catch (e) { throw new Error('bank_corrupt'); }
+}
+function _writeBank_(obj) { _writeJsonTo_(_getBankSheet_(), obj); }
 
 function _json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
@@ -123,6 +155,61 @@ function _key_(v, re, n) {
 var EQUIP_RE = /^[a-z0-9_-]{1,20}$/;
 var CODE_RE = /^[0-9A-Za-z._-]{1,20}$/;
 var ID_RE = /^[A-Za-z0-9_-]{1,60}$/;
+
+/* 관리자가 저장하는 시험 문제은행의 모양을 검사한다: {설비:{섹션코드:[{q:{언어:텍스트}, choices:[{언어:텍스트},...], answer:번호}]}} */
+function _validBank_(bank) {
+  if (!bank || typeof bank !== 'object' || Array.isArray(bank)) return false;
+  var ok = true;
+  Object.keys(bank).forEach(function (eq) {
+    if (!EQUIP_RE.test(eq) || !bank[eq] || typeof bank[eq] !== 'object') { ok = false; return; }
+    Object.keys(bank[eq]).forEach(function (code) {
+      var list = bank[eq][code];
+      if (!CODE_RE.test(code) || !Array.isArray(list) || list.length > 100) { ok = false; return; }
+      list.forEach(function (q) {
+        if (!q || typeof q.q !== 'object' || !Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 6) { ok = false; return; }
+        if (typeof q.answer !== 'number' || q.answer < 0 || q.answer >= q.choices.length || q.answer !== Math.floor(q.answer)) ok = false;
+      });
+    });
+  });
+  return ok;
+}
+
+function _shuffle_(arr) {
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+
+/* 섹션 코드(1.2.3 형식)를 숫자 순서대로 비교 */
+function _cmpCode_(a, b) {
+  var x = String(a).split('.'), y = String(b).split('.');
+  for (var i = 0; i < Math.max(x.length, y.length); i++) {
+    var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/* 섹션별로 고르게(라운드 로빈) n문항을 무작위 추출한다 */
+function _pickExamQuestions_(bankEq, n) {
+  var codes = Object.keys(bankEq || {}).filter(function (c) { return Array.isArray(bankEq[c]) && bankEq[c].length; });
+  _shuffle_(codes);
+  var lists = codes.map(function (c) {
+    return _shuffle_(bankEq[c].map(function (q) { return { s: c, q: q }; }));
+  });
+  var out = [], round = 0;
+  while (out.length < n) {
+    var added = false;
+    for (var i = 0; i < lists.length && out.length < n; i++) {
+      if (lists[i].length > round) { out.push(lists[i][round]); added = true; }
+    }
+    if (!added) break;
+    round++;
+  }
+  return out.sort(function (a, b) { return _cmpCode_(a.s, b.s); });
+}
 
 function _cleanProgress_(p) {
   if (!p || typeof p !== 'object') return null;
@@ -243,7 +330,18 @@ function doGet(e) {
         return _json_({ quizOverrides: state.quizOverrides || {}, record: _findLearner_(state, p) });
       });
     }
-    // 필기평가 페이지 — 퀴즈 오버라이드만
+    // 필기평가 페이지 — 설비별 응시 가능 여부·출제 문항 수·제한 시간(문항 내용/정답은 포함하지 않는다)
+    if (action === 'examInfo') {
+      var bank0 = _readBank_();
+      var eqInfo = {};
+      Object.keys(bank0).forEach(function (eq) {
+        var cnt = 0;
+        Object.keys(bank0[eq] || {}).forEach(function (c) { cnt += Array.isArray(bank0[eq][c]) ? bank0[eq][c].length : 0; });
+        if (cnt > 0) eqInfo[eq] = { count: cnt, size: Math.min(EXAM_SIZE, cnt) };
+      });
+      return _json_({ equipment: eqInfo, timeLimitSec: EXAM_TIME_LIMIT_SEC, passRatio: PASS_RATIO });
+    }
+    // 필기평가 페이지(구버전) — 퀴즈 오버라이드만
     if (action === 'quizOverrides') {
       var st = _readState_();
       return _json_({ quizOverrides: st.quizOverrides || {} });
@@ -252,7 +350,7 @@ function doGet(e) {
     if (action === 'load') {
       if (!_verifyIdToken_(p.idToken)) return _json_({ error: 'unauthorized' });
       var state2 = _readState_();
-      return _json_({ records: state2.records || [], quizOverrides: state2.quizOverrides || {}, examResults: state2.examResults || [] });
+      return _json_({ records: state2.records || [], quizOverrides: state2.quizOverrides || {}, examResults: state2.examResults || [], examBank: _readBank_() });
     }
     return _json_({ error: 'unknown action: ' + action });
   } catch (err) {
@@ -329,28 +427,93 @@ function _handlePost_(body) {
     return _json_({ ok: true });
   }
 
-  // 필기평가(exam.html) 전용 — 응시 결과 1건 추가. 합격 여부·정답률은 점수로 서버가 다시 계산한다.
+  // 관리자 앱 전용 — 시험 문제은행 전체 갱신(사전학습 퀴즈와 별개). 정답이 들어 있어 이 시트는 학습자 응답에 쓰이지 않는다.
+  if (body.action === 'saveExamBank') {
+    if (!_verifyIdToken_(body.idToken)) return _json_({ error: 'unauthorized' });
+    var bk = body.examBank;
+    if (!_validBank_(bk)) return _json_({ error: 'invalid_examBank' });
+    if (JSON.stringify(bk).length > 700000) return _json_({ error: 'too_large' });
+    _writeBank_(bk);
+    return _json_({ ok: true });
+  }
+
+  // 필기평가(exam.html) — 응시 시작: 문제은행에서 무작위 출제하고 정답은 서버 캐시 세션에만 둔다
+  if (body.action === 'startExam') {
+    var r5 = body.examStart || {};
+    var eq5 = _key_(r5.equipment, EQUIP_RE, 20);
+    var nm5 = _str_(r5.traineeName, 100), og5 = _str_(r5.traineeOrg, 150);
+    if (!eq5 || !nm5 || !og5) return _json_({ error: 'invalid_start' });
+    var bankEq = (_readBank_())[eq5];
+    var picked = _pickExamQuestions_(bankEq, EXAM_SIZE);
+    if (!picked.length) return _json_({ error: 'no_questions' });
+    var qOut = [], sessItems = [];
+    picked.forEach(function (it, i) {
+      var order = [];
+      for (var k = 0; k < it.q.choices.length; k++) order.push(k);
+      _shuffle_(order);
+      qOut.push({ id: i, sec: it.s, q: it.q.q, choices: order.map(function (k) { return it.q.choices[k]; }) });
+      sessItems.push({ s: it.s, a: order.indexOf(it.q.answer) });
+    });
+    var examId = 'ex_' + Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+    var nowMs = new Date().getTime();
+    CacheService.getScriptCache().put(examId, JSON.stringify({
+      equip: eq5, name: nm5, org: og5,
+      orgType: _str_(r5.traineeOrgType, 60), contact: _str_(r5.traineeContact, 60),
+      traineeId: _key_(r5.traineeId, ID_RE, 60),
+      startedAt: nowMs, items: sessItems
+    }), 21600);
+    return _json_({ ok: true, examId: examId, timeLimitSec: EXAM_TIME_LIMIT_SEC, questions: qOut });
+  }
+
+  // 필기평가(exam.html) — 제출: 서버가 채점·합격 판정하고 결과를 저장한다(제한 시간 초과 시 거절, 같은 응시의 재전송은 같은 결과 반환)
   if (body.action === 'submitExam') {
+    var cache = CacheService.getScriptCache();
+    var exId = _key_(body.examId, ID_RE, 60);
+    if (!exId) return _json_({ error: 'invalid_exam' });
+    var sessRaw = cache.get(exId);
+    if (!sessRaw) {
+      var prevRes = cache.get('res_' + exId);
+      if (prevRes) return _json_(JSON.parse(prevRes));
+      return _json_({ error: 'session_lost' });
+    }
+    var sess = JSON.parse(sessRaw);
+    var elapsedSec = Math.round((new Date().getTime() - sess.startedAt) / 1000);
+    if (elapsedSec > EXAM_TIME_LIMIT_SEC + EXAM_GRACE_SEC) {
+      cache.remove(exId);
+      return _json_({ error: 'expired' });
+    }
+    var ans = Array.isArray(body.answers) ? body.answers : [];
+    var score = 0, secAgg = {}, ai;
+    for (ai = 0; ai < sess.items.length; ai++) {
+      var it6 = sess.items[ai];
+      var got = (typeof ans[ai] === 'number') ? ans[ai] : -1;
+      var okAns = (got === it6.a);
+      if (okAns) score++;
+      var sa = secAgg[it6.s] || (secAgg[it6.s] = { code: it6.s, correct: 0, total: 0 });
+      sa.total++;
+      if (okAns) sa.correct++;
+    }
+    var total = sess.items.length;
     var s6 = _readState_();
-    var r6 = body.examResult || {};
-    var total = _int_(r6.total, 0, 500);
-    var score = Math.min(_int_(r6.score, 0, 500), total);
-    var eq6 = _key_(r6.equipment, EQUIP_RE, 20);
-    var nm6 = _str_(r6.traineeName, 100), og6 = _str_(r6.traineeOrg, 150);
-    if (!eq6 || !nm6 || !og6 || total < 1) return _json_({ error: 'invalid_result' });
     if (s6.examResults.length >= 5000) return _json_({ error: 'storage_full' });
+    var sections = Object.keys(secAgg).sort(_cmpCode_).map(function (c) { return secAgg[c]; });
     var res6 = {
-      equipment: eq6, traineeName: nm6, traineeOrg: og6,
-      traineeOrgType: _str_(r6.traineeOrgType, 60), traineeContact: _str_(r6.traineeContact, 60),
+      equipment: sess.equip, traineeName: sess.name, traineeOrg: sess.org,
+      traineeOrgType: sess.orgType, traineeContact: sess.contact, traineeId: sess.traineeId || '',
       score: score, total: total,
       pct: Math.round(score / total * 100),
       passed: (score / total) >= PASS_RATIO,
+      durationSec: elapsedSec,
+      sections: sections,
       id: 'exam_' + Utilities.getUuid().replace(/-/g, '').slice(0, 20),
       submittedAt: new Date().toISOString()
     };
     s6.examResults.push(res6);
     _writeState_(s6);
-    return _json_({ ok: true, id: res6.id });
+    var out6 = { ok: true, id: res6.id, score: score, total: total, pct: res6.pct, passed: res6.passed, durationSec: elapsedSec, sections: sections };
+    cache.put('res_' + exId, JSON.stringify(out6), 3600);
+    cache.remove(exId);
+    return _json_(out6);
   }
 
   // 관리자 앱 전용 — 필기평가 응시 결과 삭제(id 목록). records/quizOverrides는 보존한다.

@@ -19,7 +19,7 @@ var ADMIN_COURSE_QUIZ={
   nbga:(typeof PRELEARN_QUIZ_NBGA!=='undefined')?PRELEARN_QUIZ_NBGA:{}
 };
 /* 퀴즈 관리 화면 상태 */
-var QA={equip:null,code:null,pool:[],overrides:{}};
+var QA={equip:null,code:null,pool:[],overrides:{},store:'quiz',bank:{}}; // store: 'quiz'=사전학습 퀴즈, 'exam'=필기평가 문제은행(정답은 서버에만 보관)
 
 function getPrelearnSheetsUrl(){try{return localStorage.getItem(PRELEARN_LS_KEY)||'';}catch(e){return '';}}
 function setPrelearnSheetsUrl(u){try{localStorage.setItem(PRELEARN_LS_KEY,u);}catch(e){}}
@@ -106,6 +106,7 @@ function loadPrelearn(cb){
       if(data.error)throw new Error(data.error);
       PLA.list=data.records||[];
       QA.overrides=data.quizOverrides||{};
+      QA.bank=data.examBank||{};
       PLA.examResults=data.examResults||[];
       if(cb)cb();
     })
@@ -236,11 +237,12 @@ function openQuizAdmin(){
   PLA.viewMode='quiz';
   var wrap=document.getElementById('prelearn_wrap');
   if(wrap)wrap.innerHTML='<div class="empty">불러오는 중...</div>';
-  fetch(url+'?action=load')
+  authedGet(url+'?action=load')
     .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
     .then(function(data){
       if(data.error)throw new Error(data.error);
       QA.overrides=data.quizOverrides||{};
+      QA.bank=data.examBank||{};
       if(!QA.equip)QA.equip=EQUIPMENT_LIST[0].id;
       qaEnsureValidSection();
       qaLoadPool();
@@ -261,9 +263,48 @@ function qaEnsureValidSection(){
   if(!QA.code||!secs.some(function(s){return s.code===QA.code;}))QA.code=secs.length?secs[0].code:null;
 }
 function qaLoadPool(){
+  if(QA.store==='exam'){
+    QA.pool=deepCopy((QA.bank[QA.equip]&&QA.bank[QA.equip][QA.code])||[]);
+    return;
+  }
   var ov=QA.overrides[QA.equip]&&QA.overrides[QA.equip][QA.code];
   var base=(ADMIN_COURSE_QUIZ[QA.equip]&&ADMIN_COURSE_QUIZ[QA.equip][QA.code])||[];
   QA.pool=deepCopy((ov&&ov.length)?ov:base);
+}
+function qaSwitchStore(v){QA.store=v;qaLoadPool();renderQuizAdminView();}
+/* 시험 문제은행 초기 채우기 — 사전학습 기본 문항(관리자 수정본이 아닌 원래 문항)을 이 섹션/설비의 시험 문항으로 복사한다.
+   사전학습은 관리자 수정본을 쓰고 있으면 기본 문항은 학습자에게 안 나가므로 그 문항을 시험용으로 돌릴 수 있다. */
+function qaSeedBankSection(){
+  var base=(ADMIN_COURSE_QUIZ[QA.equip]&&ADMIN_COURSE_QUIZ[QA.equip][QA.code])||[];
+  if(!base.length){alert('복사할 기본 문항이 없습니다.');return;}
+  if(QA.pool.length&&!confirm('이 섹션에 이미 시험 문항이 '+QA.pool.length+'개 있습니다. 기본 문항 '+base.length+'개를 뒤에 추가할까요?'))return;
+  QA.pool=QA.pool.concat(deepCopy(base));
+  renderQuizAdminView();
+}
+function qaSeedBankAll(){
+  var eq=QA.equip;
+  var secs=plSectionsFor(eq);
+  var existing=Object.keys(QA.bank[eq]||{}).reduce(function(n,c){return n+((QA.bank[eq][c]||[]).length);},0);
+  if(existing&&!confirm(equipmentName(eq,'ko')+' 시험 문제은행에 이미 '+existing+'문항이 있습니다. 비어 있는 섹션에만 기본 문항을 채울까요?'))return;
+  QA.bank[eq]=QA.bank[eq]||{};
+  var added=0;
+  secs.forEach(function(sec){
+    var cur=QA.bank[eq][sec.code];
+    if(cur&&cur.length)return;
+    var base=(ADMIN_COURSE_QUIZ[eq]&&ADMIN_COURSE_QUIZ[eq][sec.code])||[];
+    if(!base.length)return;
+    QA.bank[eq][sec.code]=deepCopy(base);
+    added+=base.length;
+  });
+  if(!added){alert('채울 섹션이 없습니다.');return;}
+  var url=getPrelearnSheetsUrl();
+  authedPost(url,{action:'saveExamBank',examBank:QA.bank})
+    .then(function(r){return r.json();})
+    .then(function(data){
+      if(data.ok){alert(equipmentName(eq,'ko')+' 시험 문제은행에 '+added+'문항을 채우고 저장했습니다.');qaLoadPool();renderQuizAdminView();}
+      else alert('저장 실패: '+(data.error||''));
+    })
+    .catch(function(err){alert('저장 실패: '+err.message);});
 }
 function qaSwitchEquip(v){QA.equip=v;qaEnsureValidSection();qaLoadPool();renderQuizAdminView();}
 function qaSwitchSection(v){QA.code=v;qaLoadPool();renderQuizAdminView();}
@@ -335,9 +376,21 @@ function qaValidatePool(){
 }
 function saveQuizOverridesForSection(){
   if(!qaValidatePool())return;
+  var url=getPrelearnSheetsUrl();
+  if(QA.store==='exam'){
+    QA.bank[QA.equip]=QA.bank[QA.equip]||{};
+    if(QA.pool.length)QA.bank[QA.equip][QA.code]=QA.pool;else delete QA.bank[QA.equip][QA.code];
+    authedPost(url,{action:'saveExamBank',examBank:QA.bank})
+      .then(function(r){return r.json();})
+      .then(function(data){
+        if(data.ok){alert('시험 문제은행에 저장되었습니다.');renderQuizAdminView();}
+        else alert('저장 실패: '+(data.error||''));
+      })
+      .catch(function(err){alert('저장 실패: '+err.message);});
+    return;
+  }
   QA.overrides[QA.equip]=QA.overrides[QA.equip]||{};
   QA.overrides[QA.equip][QA.code]=QA.pool;
-  var url=getPrelearnSheetsUrl();
   authedPost(url,{action:'saveQuizOverrides',quizOverrides:QA.overrides})
     .then(function(r){return r.json();})
     .then(function(data){
@@ -359,15 +412,27 @@ function renderQuizAdminView(){
   var wrap=document.getElementById('prelearn_wrap');
   if(!wrap)return;
   var secs=plSectionsFor(QA.equip);
-  var hasOverride=!!(QA.overrides[QA.equip]&&QA.overrides[QA.equip][QA.code]&&QA.overrides[QA.equip][QA.code].length);
+  var isExam=QA.store==='exam';
+  var hasOverride=!isExam&&!!(QA.overrides[QA.equip]&&QA.overrides[QA.equip][QA.code]&&QA.overrides[QA.equip][QA.code].length);
+  var bankCount=isExam?Object.keys(QA.bank[QA.equip]||{}).reduce(function(n,c){return n+((QA.bank[QA.equip][c]||[]).length);},0):0;
   var html='<div style="margin-bottom:12px"><a href="javascript:void(0)" onclick="closeQuizAdmin()" style="font-size:12px;color:var(--tx-second)">← 사전학습 현황으로</a></div>'
+    +'<div style="display:flex;gap:6px;margin-bottom:10px">'
+      +'<button class="btn sm'+(isExam?'':' pri')+'" onclick="qaSwitchStore(\'quiz\')">📖 사전학습 퀴즈</button>'
+      +'<button class="btn sm'+(isExam?' pri':'')+'" onclick="qaSwitchStore(\'exam\')">📝 필기평가 문제은행</button>'
+    +'</div>'
     +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'
       +'<select onchange="qaSwitchEquip(this.value)">'+EQUIPMENT_LIST.map(function(e){return '<option value="'+e.id+'"'+(e.id===QA.equip?' selected':'')+'>'+esc(e.name)+'</option>';}).join('')+'</select>'
       +'<select onchange="qaSwitchSection(this.value)">'+secs.map(function(s){return '<option value="'+s.code+'"'+(s.code===QA.code?' selected':'')+'>'+s.code+' '+esc((s.title&&s.title.ko)||'')+'</option>';}).join('')+'</select>'
-      +'<span style="font-size:12px;color:'+(hasOverride?'#f0ad4e':'var(--tx-second)')+'">'+(hasOverride?'⚠ 관리자가 수정한 문제 사용 중':'● 기본값(자동 생성) 사용 중')+'</span>'
-      +(hasOverride?'<button class="btn sm" onclick="resetQuizSection()">기본값으로 초기화</button>':'')
+      +(isExam
+        ?('<span style="font-size:12px;color:var(--tx-second)">● 이 설비 시험 문제은행 '+bankCount+'문항 · 이 섹션 '+QA.pool.length+'문항</span>'
+          +'<button class="btn sm" onclick="qaSeedBankSection()">기본 문항 복사(이 섹션)</button>'
+          +'<button class="btn sm" onclick="qaSeedBankAll()">기본 문항으로 전체 채우기</button>')
+        :('<span style="font-size:12px;color:'+(hasOverride?'#f0ad4e':'var(--tx-second)')+'">'+(hasOverride?'⚠ 관리자가 수정한 문제 사용 중':'● 기본값(자동 생성) 사용 중')+'</span>'
+          +(hasOverride?'<button class="btn sm" onclick="resetQuizSection()">기본값으로 초기화</button>':'')))
     +'</div>'
-    +'<div style="font-size:11.5px;color:var(--tx-second);margin-bottom:14px">학습 사이트는 섹션마다 이 문제은행 중 1~2개를 학습자별로 고정 랜덤 선택해 보여줍니다. 내용을 확인하고 필요하면 직접 수정·삭제·추가하세요.</div>'
+    +'<div style="font-size:11.5px;color:var(--tx-second);margin-bottom:14px">'+(isExam
+      ?'필기평가(exam.html)는 이 문제은행에서 응시할 때마다 섹션별로 고르게 20문항을 무작위 출제하고, 채점은 서버가 합니다(정답은 학습자에게 전달되지 않음). 사전학습 퀴즈와 겹치지 않는 문항을 섹션당 5개 이상 두는 것을 권장합니다.'
+      :'학습 사이트는 섹션마다 이 문제은행 중 1~2개를 학습자별로 고정 랜덤 선택해 보여줍니다. 내용을 확인하고 필요하면 직접 수정·삭제·추가하세요.')+'</div>'
     +QA.pool.map(function(q,qi){return qaRenderQuestion(q,qi);}).join('')
     +'<div style="display:flex;gap:8px;margin-top:6px">'
       +'<button class="btn" onclick="qaAddQ()">+ 문제 추가</button>'
