@@ -413,14 +413,34 @@ document.addEventListener('click',function(e){
    탭 전환
 ═══════════════════════════════════════════ */
 var _activeTab='home';
+/* 사이드바는 업무 흐름별로 묶여 있고, 한 항목 안에 서브탭이 있는 경우가 있다:
+   대상자 이수 현황 = 이수 현황(trainee) | 사전학습·시험(prelearn), 이력·통계 = 이력(history) | 통계(stats).
+   화면(view_*)과 렌더러는 예전 그대로 쓰고, 사이드바 강조와 서브탭 막대만 이 매핑으로 맞춘다. */
+var NAV_OF_TAB={home:'home',apply:'apply',schedule:'schedule',trainee:'trainee',prelearn:'trainee',course:'course',history:'history',stats:'history'};
+var SUBTAB_GROUPS={
+  trainee:[{tab:'trainee',label:'이수 현황'},{tab:'prelearn',label:'사전학습 · 시험'}],
+  records:[{tab:'history',label:'이력'},{tab:'stats',label:'통계 · 리포트'}]
+};
+function renderSubtabs(active){
+  document.querySelectorAll('.subtabs').forEach(function(el){
+    var items=SUBTAB_GROUPS[el.getAttribute('data-group')]||[];
+    el.innerHTML=items.map(function(it){
+      return '<button class="subtab'+(it.tab===active?' on':'')+'" onclick="switchTab(\''+it.tab+'\')">'+esc(it.label)+'</button>';
+    }).join('');
+  });
+}
 function switchTab(tab){
   _activeTab=tab;
   ['home','apply','schedule','trainee','course','history','prelearn','stats'].forEach(function(t){
     document.getElementById('view_'+t).style.display=(t===tab)?'flex':'none';
-    document.getElementById('tab_'+t).className='nav-item'+(t===tab?' on':'');
     var tools=document.getElementById('tools_'+t);
     if(tools)tools.style.display=(t===tab)?'flex':'none';
   });
+  ['home','apply','schedule','trainee','course','history'].forEach(function(n){
+    var el=document.getElementById('nav_'+n);
+    if(el)el.className='nav-item'+(n===NAV_OF_TAB[tab]?' on':'');
+  });
+  renderSubtabs(tab);
   if(tab==='home')renderHomeTab();
   if(tab==='apply')renderApplyTab();
   if(tab==='schedule')renderScheduleTab();
@@ -470,17 +490,46 @@ function homeComputeReminders(){
   }
   return out;
 }
+/* 홈 "오늘 처리할 일" — 관리자가 지금 손대야 하는 것만 모은 목록(신청 검토 대기, 승인 대기, 곧 시작하는 방문,
+   사전학습 미완료). 항목을 누르면 해당 화면/대상자로 바로 이동한다. 없으면 "없음"을 보여준다. */
+function homeComputeTodos(){
+  var out=[];
+  var todayS=todayStr();
+  var pending=(typeof APPS!=='undefined'&&APPS.list)?APPS.list.filter(function(a){return a.status==='pending';}):[];
+  if(pending.length)out.push({n:pending.length,cls:'',label:'검토 대기 중인 교육 신청',go:"switchTab('apply')"});
+  // 모든 이수 항목을 채웠는데 아직 승인하지 않은 대상자 — 승인 대기
+  var waiting=[];
+  (S.trainees||[]).forEach(function(t){
+    [1,2,3].forEach(function(lv){
+      var pg=levelProgress(t.id,lv);
+      var ap=approvalOf(t.id,lv);
+      if(pg.total>0&&pg.pct===100&&!(ap&&ap.status==='approved'))waiting.push({t:t,lv:lv});
+    });
+  });
+  if(waiting.length){
+    var w=waiting[0];
+    out.push({n:waiting.length,cls:'red',label:'승인 대기: '+w.t.name+' L'+w.lv+(waiting.length>1?' 외 '+(waiting.length-1)+'건':''),go:"switchTab('trainee');openTraineeDetail('"+esc(w.t.id)+"',"+w.lv+")"});
+  }
+  var soon=(S.visits||[]).filter(function(v){
+    return v.status!=='done'&&v.status!=='cancelled'&&v.startDate>=todayS&&daysBetween(todayS,v.startDate)<=7;
+  });
+  if(soon.length)out.push({n:soon.length,cls:'blue',label:'7일 이내 시작하는 교육 방문',go:"switchTab('schedule')"});
+  homeComputeReminders().forEach(function(r){
+    if(/사전학습 미완료/.test(r.label)){var m=/(\d+)명/.exec(r.label);out.push({n:m?m[1]:'!',cls:'',label:r.label.replace(/\s*\d+명$/,''),go:"switchTab('"+r.tab+"')"});}
+  });
+  return out;
+}
 function renderHomeTab(){
   var wrap=document.getElementById('home_wrap');
   if(!wrap)return;
   var today=new Date();
   var dateLbl=today.getFullYear()+'년 '+(today.getMonth()+1)+'월 '+today.getDate()+'일';
-  var reminders=homeComputeReminders();
-  var reminderBanner=reminders.length?(
-    '<div class="home-reminder-banner">'
-      +reminders.map(function(r){return '<div class="home-reminder-item" onclick="switchTab(\''+r.tab+'\')">⚠ '+esc(r.label)+'</div>';}).join('')
-    +'</div>'
-  ):'';
+  var todos=homeComputeTodos();
+  var reminderBanner='<div class="home-todo"><div class="home-todo-title">📌 오늘 처리할 일</div>'
+    +(todos.length
+      ?todos.map(function(x){return '<div class="home-todo-item" onclick="'+x.go+'"><span class="pill '+x.cls+'">'+x.n+'</span><span>'+esc(x.label)+'</span></div>';}).join('')
+      :'<div class="home-todo-empty">✅ 지금 처리할 일이 없습니다.</div>')
+    +'</div>';
 
   var counts={pending:0,registered:0,rejected:0};
   var appTotal=(typeof APPS!=='undefined'&&APPS.list)?APPS.list.length:0;
@@ -570,6 +619,34 @@ function renderHomeTab(){
     +'<div class="home-grid-3">'+traineeCard+histCard+plCard+statsCard+'</div>';
   applyAdminModeUI();
 }
+/* 상단 대상자 검색 — 이름·소속·이메일 일부만 쳐도 바로 그 대상자의 이수 현황으로 이동한다 */
+function globalSearchInput(v){
+  var box=document.getElementById('gsResults');
+  if(!box)return;
+  var q=String(v||'').trim().toLowerCase();
+  if(!q){box.style.display='none';return;}
+  var hits=(S.trainees||[]).filter(function(t){
+    return String(t.name||'').toLowerCase().indexOf(q)>=0||String(t.org||'').toLowerCase().indexOf(q)>=0||String(t.email||'').toLowerCase().indexOf(q)>=0;
+  }).slice(0,8);
+  box.innerHTML=hits.length
+    ?hits.map(function(t){
+      var cur=currentApprovedLevel(t.id);
+      return '<div class="gs-item" onclick="globalSearchGo(\''+esc(t.id)+'\')"><span><b>'+esc(t.name||'')+'</b> <span class="sub">'+esc(t.org||'')+'</span></span><span class="sub">'+(cur>=1?'L'+cur+' 승인':'미승인')+'</span></div>';
+    }).join('')
+    :'<div class="gs-empty">일치하는 대상자가 없습니다.</div>';
+  box.style.display='block';
+}
+function globalSearchGo(id){
+  var box=document.getElementById('gsResults');if(box)box.style.display='none';
+  var inp=document.getElementById('globalSearch');if(inp)inp.value='';
+  switchTab('trainee');
+  openTraineeDetail(id);
+}
+document.addEventListener('click',function(e){
+  var box=document.getElementById('gsResults');
+  if(box&&!e.target.closest('.gs-wrap'))box.style.display='none';
+});
+
 function renderAll(){
   if(_activeTab==='home')renderHomeTab();
   if(_activeTab==='apply')renderApplyTab();

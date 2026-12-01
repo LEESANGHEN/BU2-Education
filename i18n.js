@@ -11,7 +11,11 @@ var LANGS=[
 ];
 var LANG_LS_KEY='edu_lang';
 function getLang(){try{return localStorage.getItem(LANG_LS_KEY)||'en';}catch(e){return 'en';}}
-function setLang(l){try{localStorage.setItem(LANG_LS_KEY,l);}catch(e){}}
+/* 언어를 어떤 경로로 바꾸더라도(드롭다운·코드) 화면의 언어 선택 칸이 항상 현재 언어를 가리키게 맞춘다 */
+function setLang(l){
+  try{localStorage.setItem(LANG_LS_KEY,l);}catch(e){}
+  try{var sel=document.getElementById('langSelect');if(sel&&sel.value!==l)sel.value=l;}catch(e){}
+}
 /* 'zh-CN'/'zh-TW'(언어 선택값) <-> 'zhCN'/'zhTW'(데이터 파일의 JS 객체 키, 하이픈 불가) 변환 */
 function langKey(lang){return (lang||getLang()).replace('-','');}
 function t(key){
