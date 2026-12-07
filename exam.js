@@ -19,7 +19,7 @@ function tx(obj){if(!obj)return '';var k=langKey();return obj[k]||obj.en||'';}
 
 function initTheme(){
   var saved='dark';
-  try{saved=localStorage.getItem('edu_theme')||'dark';}catch(e){}
+  try{saved=localStorage.getItem('edu_theme')||'light';}catch(e){}
   document.documentElement.setAttribute('data-theme',saved);
   var btn=document.getElementById('themeToggle');
   if(btn)btn.textContent=saved==='dark'?'🌙':'☀️';
@@ -133,6 +133,7 @@ function startExam(){
       EX.mode='exam';
       renderExam();
       startExamTimer();
+      window.onbeforeunload=function(){return '';}; // 응시 중 실수로 페이지를 떠나는 것을 막는다
     })
     .catch(function(){
       if(btn){btn.disabled=false;btn.textContent=pt('examStartBtn');}
@@ -182,7 +183,7 @@ function startExamTimer(){
   stopExamTimer();
   EX.timer=setInterval(updateExamTimer,1000);
 }
-function stopExamTimer(){if(EX.timer){clearInterval(EX.timer);EX.timer=null;}}
+function stopExamTimer(){if(EX.timer){clearInterval(EX.timer);EX.timer=null;}window.onbeforeunload=null;}
 function updateExamTimer(){
   if(EX.mode!=='exam'||!EX.session)return;
   var left=Math.max(0,Math.round((EX.session.deadline-Date.now())/1000));

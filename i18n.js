@@ -10,11 +10,21 @@ var LANGS=[
   {id:'vi',label:'Tiếng Việt'}
 ];
 var LANG_LS_KEY='edu_lang';
-function getLang(){try{return localStorage.getItem(LANG_LS_KEY)||'en';}catch(e){return 'en';}}
+/* 저장된 언어가 없으면 브라우저 언어를 따른다(한국어·중국어 간체/번체·일본어·베트남어, 그 외는 영어) */
+function detectLang(){
+  var n=String((navigator.language||navigator.userLanguage||'en')).toLowerCase();
+  if(n.indexOf('ko')===0)return 'ko';
+  if(n.indexOf('ja')===0)return 'ja';
+  if(n.indexOf('vi')===0)return 'vi';
+  if(n.indexOf('zh')===0)return (/tw|hk|mo|hant/.test(n))?'zh-TW':'zh-CN';
+  return 'en';
+}
+function getLang(){try{return localStorage.getItem(LANG_LS_KEY)||detectLang();}catch(e){return detectLang();}}
 /* 언어를 어떤 경로로 바꾸더라도(드롭다운·코드) 화면의 언어 선택 칸이 항상 현재 언어를 가리키게 맞춘다 */
 function setLang(l){
   try{localStorage.setItem(LANG_LS_KEY,l);}catch(e){}
   try{var sel=document.getElementById('langSelect');if(sel&&sel.value!==l)sel.value=l;}catch(e){}
+  try{if(typeof window.onSiteLang==='function')window.onSiteLang(l);}catch(e){}
 }
 /* 'zh-CN'/'zh-TW'(언어 선택값) <-> 'zhCN'/'zhTW'(데이터 파일의 JS 객체 키, 하이픈 불가) 변환 */
 function langKey(lang){return (lang||getLang()).replace('-','');}

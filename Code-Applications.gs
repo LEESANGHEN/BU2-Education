@@ -34,6 +34,16 @@ var ALLOWED_EMAIL_DOMAIN = '@intekplus.com';
  * 안내 메일 발송을 실행할 수 있다. 클라이언트의 firebase-config.js REQUIRE_LOGIN과 같은 값으로 맞춘다. */
 var REQUIRE_LOGIN = false;
 
+/* 관리자 목록 — 관리자로 지정된 계정만 관리 기능(조회·수정·삭제·메일 발송)을 쓸 수 있다.
+ * 이 저장소는 공개라서 이메일 주소를 그대로 적지 않고 소문자 이메일의 SHA-256 값을 둔다.
+ * 관리자를 추가하려면 해당 이메일(소문자)의 SHA-256 값을 아래 목록에 넣고 세 개 .gs 모두에 같은 값으로 재배포한다. */
+var ADMIN_EMAIL_HASHES = ['3c4183ada38f61988b337616d449e3a546bc763755b393aca46ea457451a2c1f'];
+function _isAdminEmail_(email) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(email || '').toLowerCase(), Utilities.Charset.UTF_8);
+  var hex = d.map(function (b) { return ('0' + ((b < 0 ? b + 256 : b)).toString(16)).slice(-2); }).join('');
+  return ADMIN_EMAIL_HASHES.indexOf(hex) >= 0;
+}
+
 /* Firebase ID 토큰을 서버에서 검증한다. 도메인(@intekplus.com)뿐 아니라 이메일 인증 완료(emailVerified)도
  * 요구한다 — Firebase Web API 키는 공개값이라 누구나 가입해 토큰을 받을 수 있기 때문. */
 function _verifyIdToken_(idToken) {
@@ -51,6 +61,7 @@ function _verifyIdToken_(idToken) {
     if (u.emailVerified !== true) return null;
     var email = String(u.email || '').toLowerCase();
     if (email.slice(-ALLOWED_EMAIL_DOMAIN.length) !== ALLOWED_EMAIL_DOMAIN) return null;
+    if (!_isAdminEmail_(email)) return null; // 관리자로 지정된 계정만
     return email;
   } catch (e) {
     return null;

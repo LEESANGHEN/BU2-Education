@@ -129,7 +129,7 @@ function appSetFilter(f){APPS.filter=f;renderApplyTab();}
 function refreshApplications(){loadApplications(function(){renderApplyTab();});}
 
 function _applyFormUrl(){
-  return location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/apply.html';
+  return siteBase()+'/apply.html';
 }
 function openApplyLinkInfo(){
   var url=_applyFormUrl();
@@ -285,7 +285,7 @@ function sendPrelearnEmailFor(a,cb){
     if(match)a.registeredTraineeId=match.id;
   }
   var eqIds=appEquipList(a);
-  var link=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/prelearn.html?eq='+encodeURIComponent(eqIds.join(','))
+  var link=siteBase()+'/prelearn.html?eq='+encodeURIComponent(eqIds.join(','))
     +(a.registeredTraineeId?('&tid='+encodeURIComponent(a.registeredTraineeId)):'');
   authedPost(url,{
     action:'sendPrelearnEmail',to:a.traineeEmail,traineeName:a.traineeName,

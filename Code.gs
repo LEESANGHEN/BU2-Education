@@ -43,6 +43,16 @@ var ALLOWED_EMAIL_DOMAIN = '@intekplus.com';
  * 클라이언트의 firebase-config.js REQUIRE_LOGIN과 항상 같은 값으로 맞춘다. */
 var REQUIRE_LOGIN = false;
 
+/* 관리자 목록 — 관리자로 지정된 계정만 관리 기능(조회·수정·삭제·메일 발송)을 쓸 수 있다.
+ * 이 저장소는 공개라서 이메일 주소를 그대로 적지 않고 소문자 이메일의 SHA-256 값을 둔다.
+ * 관리자를 추가하려면 해당 이메일(소문자)의 SHA-256 값을 아래 목록에 넣고 세 개 .gs 모두에 같은 값으로 재배포한다. */
+var ADMIN_EMAIL_HASHES = ['3c4183ada38f61988b337616d449e3a546bc763755b393aca46ea457451a2c1f'];
+function _isAdminEmail_(email) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(email || '').toLowerCase(), Utilities.Charset.UTF_8);
+  var hex = d.map(function (b) { return ('0' + ((b < 0 ? b + 256 : b)).toString(16)).slice(-2); }).join('');
+  return ADMIN_EMAIL_HASHES.indexOf(hex) >= 0;
+}
+
 /* Firebase ID 토큰을 Identity Toolkit REST API로 서버 검증한다.
    Apps Script는 커스텀 헤더를 못 받으므로 토큰은 파라미터(GET) 또는 body(POST)로 전달받는다.
    { email, reason } 형태로 반환한다 — 유효하면 email이 채워지고, 실패하면 email이 null이며
@@ -70,9 +80,33 @@ function _verifyIdToken_(idToken) {
     if (email.slice(-ALLOWED_EMAIL_DOMAIN.length) !== ALLOWED_EMAIL_DOMAIN) {
       return { email: null, reason: 'domain_mismatch' };
     }
+    if (!_isAdminEmail_(email)) {
+      return { email: null, reason: 'not_admin' };
+    }
     return { email: email, reason: 'ok' };
   } catch (e) {
     return { email: null, reason: 'exception' };
+  }
+}
+
+/* 로그인한 사용자가 누구이고 관리자인지 알려준다(포털/관리자 화면이 화면 구성을 정할 때 쓴다).
+ * REQUIRE_LOGIN과 무관하게 토큰을 실제로 확인하며, 실제 접근 차단은 각 액션의 _verifyIdToken_이 한다. */
+function _whoami_(idToken) {
+  if (!idToken) return { admin: false, error: 'no_token' };
+  try {
+    var resp = UrlFetchApp.fetch(
+      'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_WEB_API_KEY,
+      { method: 'post', contentType: 'application/json',
+        payload: JSON.stringify({ idToken: idToken }), muteHttpExceptions: true }
+    );
+    var data = JSON.parse(resp.getContentText());
+    if (resp.getResponseCode() !== 200 || !data.users || !data.users.length) return { admin: false, error: 'invalid_token' };
+    var u = data.users[0];
+    var email = String(u.email || '').toLowerCase();
+    var ok = u.emailVerified === true && email.slice(-ALLOWED_EMAIL_DOMAIN.length) === ALLOWED_EMAIL_DOMAIN;
+    return { admin: ok && _isAdminEmail_(email), email: email, verified: u.emailVerified === true };
+  } catch (e) {
+    return { admin: false, error: 'exception' };
   }
 }
 
@@ -151,6 +185,7 @@ function doGet(e) {
 function _doGet_(e) {
   var action = e && e.parameter && e.parameter.action;
   if (action === 'ping') return _json_({ ok: true });
+  if (action === 'whoami') return _json_(_whoami_(e.parameter.idToken));
   if (action === 'load') {
     var v = _verifyIdToken_(e.parameter.idToken);
     if (!v.email) return _json_({ error: 'unauthorized', reason: v.reason });

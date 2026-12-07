@@ -89,7 +89,7 @@ function savePrelearnSheetsUrl(){
   loadPrelearn(function(){renderPrelearnTab();});
 }
 function openPrelearnLinkInfo(){
-  var url=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/prelearn.html';
+  var url=siteBase()+'/prelearn.html';
   mw('<div class="mtit">🔗 사전 선행학습 링크</div>'
     +'<div style="font-size:12px;color:var(--tx-second);margin-bottom:12px">본사 방문 예정자에게 아래 주소를 공유하면 설비를 선택하고 L1 온라인 사전 학습을 진행할 수 있습니다. (신청서 등록 시에는 해당 설비로 바로 연결되는 링크가 자동으로 이메일 발송됩니다.)</div>'
     +'<div class="fg"><input type="text" value="'+esc(url)+'" readonly onclick="this.select()" style="font-size:11px"></div>'

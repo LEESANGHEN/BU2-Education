@@ -2,7 +2,7 @@
   "name": "BU2 교육 관리",
   "short_name": "교육 관리",
   "description": "BU2 설비교육 Level 0~3 관리",
-  "start_url": "./index.html",
+  "start_url": "./admin.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#1a1a1f",

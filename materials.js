@@ -28,7 +28,7 @@ function cm(){document.getElementById('mc').innerHTML='';}
 
 function initTheme(){
   var saved='dark';
-  try{saved=localStorage.getItem('edu_theme')||'dark';}catch(e){}
+  try{saved=localStorage.getItem('edu_theme')||'light';}catch(e){}
   document.documentElement.setAttribute('data-theme',saved);
   var btn=document.getElementById('themeToggle');
   if(btn)btn.textContent=saved==='dark'?'🌙':'☀️';

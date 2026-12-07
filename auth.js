@@ -211,6 +211,7 @@ function renderAuthGate(mode, errMsg, infoMsg, prefill){
       +'</div>';
   }
   overlay.innerHTML='<div class="auth-box">'
+    +(AUTH_OPTIONAL?'<button type="button" class="auth-close" onclick="closeAuthGate()" title="'+esc(_ar('close'))+'">✕</button>':'')
     +'<div class="auth-topbar">'
       +'<img class="auth-logo" src="Images/intekplus-logo.png" alt="INTEK PLUS">'
       +'<select onchange="_authSetLang(this.value)">'+langOpts+'</select>'
@@ -351,7 +352,68 @@ function doLogout(){
 
 try{firebase.auth().languageCode=getLang();}catch(e){}
 
-/* 시연 모드(REQUIRE_LOGIN=false): 로그인 화면을 건너뛰고 바로 앱을 연다. 아래 onAuthStateChanged
+/* ── 역할: 관리자 / 학습자 ──
+   관리자 = 서버(.gs의 관리자 목록)에 등록된 계정, 그 외는 모두 학습자다. 로그인한 계정이 관리자인지는
+   메인 백엔드의 whoami에 ID 토큰을 보내 서버가 판단하며(화면의 판단은 보기용일 뿐, 실제 차단은 서버가 한다),
+   관리자 화면(admin.html)은 관리자만 열 수 있고 학습자 포털(index.html)은 모두가 본다.
+   포털은 window.AUTH_OPTIONAL=true 로 이 파일을 불러 "로그인은 선택"으로 동작한다. */
+var AUTH_OPTIONAL=!!window.AUTH_OPTIONAL;
+var AUTH_ROLE={user:null,email:'',admin:false,checked:false,error:false};
+var AUTH_I18N2={
+  ko:{adminOnlyTitle:'관리자 전용 화면',adminOnlyMsg:'이 화면은 관리자로 지정된 계정만 사용할 수 있습니다. 학습자 화면으로 이동해 주세요.',roleFail:'권한을 확인하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해주세요.',goPortal:'학습자 화면으로 이동',retry:'다시 시도',logout:'로그아웃',close:'닫기'},
+  en:{adminOnlyTitle:'Administrators only',adminOnlyMsg:'Only accounts designated as administrators can use this screen. Please go to the learner site.',roleFail:'Could not verify permissions. Please check your connection and try again.',goPortal:'Go to learner site',retry:'Retry',logout:'Log out',close:'Close'},
+  'zh-CN':{adminOnlyTitle:'仅限管理员',adminOnlyMsg:'此页面仅限被指定为管理员的账号使用。请前往学习者页面。',roleFail:'无法确认权限，请检查网络连接后重试。',goPortal:'前往学习者页面',retry:'重试',logout:'退出登录',close:'关闭'},
+  'zh-TW':{adminOnlyTitle:'僅限管理員',adminOnlyMsg:'此頁面僅限被指定為管理員的帳號使用。請前往學習者頁面。',roleFail:'無法確認權限，請檢查網路連線後重試。',goPortal:'前往學習者頁面',retry:'重試',logout:'登出',close:'關閉'},
+  ja:{adminOnlyTitle:'管理者専用画面',adminOnlyMsg:'この画面は管理者に指定されたアカウントのみ使用できます。学習者画面へ移動してください。',roleFail:'権限を確認できませんでした。接続を確認して再度お試しください。',goPortal:'学習者画面へ移動',retry:'再試行',logout:'ログアウト',close:'閉じる'},
+  vi:{adminOnlyTitle:'Chỉ dành cho quản trị viên',adminOnlyMsg:'Màn hình này chỉ dành cho tài khoản được chỉ định làm quản trị viên. Vui lòng chuyển sang trang dành cho học viên.',roleFail:'Không thể xác minh quyền. Vui lòng kiểm tra kết nối và thử lại.',goPortal:'Đến trang học viên',retry:'Thử lại',logout:'Đăng xuất',close:'Đóng'}
+};
+function _ar(key){
+  var l=getLang();
+  var d=(AUTH_I18N2[l]&&AUTH_I18N2[l][key]!==undefined)?AUTH_I18N2[l][key]:AUTH_I18N2.ko[key];
+  return d;
+}
+function authHideGate(){
+  var overlay=document.getElementById('authOverlay');
+  if(overlay){overlay.style.display='none';overlay.innerHTML='';}
+}
+function closeAuthGate(){authHideGate();}
+function openLogin(){renderAuthGate('login');}
+/* 로그인한 사용자가 관리자인지 서버에 묻는다. 네트워크 오류는 error=true로 구분해 "학습자"로 오판하지 않는다. */
+function authResolveRole(user){
+  return user.getIdToken().then(function(tok){
+    return fetch(SITE_MAIN_API+'?action=whoami&idToken='+encodeURIComponent(tok));
+  }).then(function(r){return r.json();}).then(function(d){
+    AUTH_ROLE={user:user,email:String(user.email||''),admin:!!d.admin,checked:true,error:!!d.error&&!d.admin&&d.error!=='not_admin'};
+    return AUTH_ROLE;
+  }).catch(function(){
+    AUTH_ROLE={user:user,email:String(user.email||''),admin:false,checked:false,error:true};
+    return AUTH_ROLE;
+  });
+}
+function authNotifyRole(){
+  try{if(typeof window.onAuthRole==='function')window.onAuthRole(AUTH_ROLE);}catch(e){}
+}
+/* 관리자 화면에서 관리자가 아닌 계정이 로그인했을 때 */
+function renderDenied(role){
+  var overlay=document.getElementById('authOverlay');
+  if(!overlay)return;
+  overlay.style.display='flex';
+  overlay.className='auth-overlay';
+  var appEl=document.querySelector('.app');
+  if(appEl)appEl.style.display='none';
+  var failed=!!(role&&role.error);
+  overlay.innerHTML='<div class="auth-box">'
+    +'<div class="auth-topbar"><img class="auth-logo" src="Images/intekplus-logo.png" alt="INTEK PLUS"></div>'
+    +'<div class="mtit">'+esc(_ar('adminOnlyTitle'))+'</div>'
+    +'<div class="auth-err">'+esc(failed?_ar('roleFail'):_ar('adminOnlyMsg'))+'</div>'
+    +'<div class="mfoot" style="justify-content:space-between;align-items:center">'
+      +'<a href="javascript:void(0)" onclick="doLogout()" style="color:var(--tx-second)">'+esc(_ar('logout'))+'</a>'
+      +(failed?'<button class="btn sm" onclick="location.reload()">'+esc(_ar('retry'))+'</button> ':'')
+      +'<a class="btn sm pri" href="index.html" style="text-decoration:none">'+esc(_ar('goPortal'))+'</a>'
+    +'</div></div>';
+}
+
+/* 시연 모드(REQUIRE_LOGIN=false)의 관리자 화면: 로그인 화면을 건너뛰고 바로 앱을 연다. 아래 onAuthStateChanged
    로그인 게이트는 그대로 남아 있으며, firebase-config.js에서 true로 되돌리면 다시 동작한다. */
 if(!REQUIRE_LOGIN){
   var _noLoginStart=function(){
@@ -371,14 +433,20 @@ if(!REQUIRE_LOGIN){
    사라진다 — 다음 한 번의 로그아웃 콜백에서 이 문구를 이어서 보여준다. */
 var _authNotice=null;
 firebase.auth().onAuthStateChanged(function(user){
-  if(!REQUIRE_LOGIN)return;
   if(_signupInProgress)return; // doSignupNew()가 회원가입 뒷정리(인증메일 발송/디렉터리 등록/로그아웃)를 진행 중 — 이 훅이 끼어들지 않게 한다
+  if(!REQUIRE_LOGIN&&!AUTH_OPTIONAL)return; // 시연 모드의 관리자 화면은 로그인을 쓰지 않는다
   if(user&&_domainOk(user.email)&&user.emailVerified){
-    var overlay=document.getElementById('authOverlay');
-    if(overlay)overlay.style.display='none';
-    var appEl=document.querySelector('.app');
-    if(appEl)appEl.style.display='';
-    if(typeof startApp==='function')startApp();
+    authHideGate();
+    authResolveRole(user).then(function(role){
+      if(AUTH_OPTIONAL){authNotifyRole();return;}       // 포털: 로그인 상태만 반영(역할에 따라 버튼 표시)
+      if(role.admin){                                    // 관리자 화면: 관리자만 입장
+        var appEl=document.querySelector('.app');
+        if(appEl)appEl.style.display='';
+        if(typeof startApp==='function')startApp();
+      }else{
+        renderDenied(role);
+      }
+    });
   }else if(user&&_domainOk(user.email)&&!user.emailVerified){
     /* 이메일 인증 전이면 앱에 들어오지 못하게 막는다 — 링크 만료/분실 대비로 인증 메일을
        한 번 더 재발송해준다(중복 발송돼도 무해하다). */
@@ -393,7 +461,14 @@ firebase.auth().onAuthStateChanged(function(user){
     firebase.auth().signOut();
   }else{
     var n=_authNotice;_authNotice=null;
-    renderAuthGate('login',n&&n.err||null,n&&n.info||null);
+    AUTH_ROLE={user:null,email:'',admin:false,checked:true,error:false};
+    if(AUTH_OPTIONAL){
+      if(n)renderAuthGate('login',n.err||null,n.info||null); // 안내 문구가 있으면 로그인 창을 다시 띄운다
+      else authHideGate();
+      authNotifyRole();
+    }else{
+      renderAuthGate('login',n&&n.err||null,n&&n.info||null);
+    }
   }
 });
 

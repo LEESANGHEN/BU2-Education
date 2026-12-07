@@ -83,7 +83,7 @@ function pickSectionQuiz(pool,sec){
 }
 
 function initTheme(){
-  var saved=lsGet('edu_theme')||'dark';
+  var saved=lsGet('edu_theme')||'light';
   document.documentElement.setAttribute('data-theme',saved);
   var btn=document.getElementById('themeToggle');
   if(btn)btn.textContent=saved==='dark'?'🌙':'☀️';

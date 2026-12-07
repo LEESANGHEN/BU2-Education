@@ -37,6 +37,8 @@ function applyAdminModeUI(){
   var on=isAdminMode();
   document.querySelectorAll('.admin-only-btn').forEach(function(el){el.style.display=on?'':'none';});
 }
+/* 이 사이트의 폴더 주소(예: https://…/BU2-Education) — 관리자 화면이 admin.html이든 index.html이든 같은 폴더의 apply.html·prelearn.html·exam.html 링크를 만든다 */
+function siteBase(){return location.origin+location.pathname.replace(/[^\/]*$/,'').replace(/\/$/,'');}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function normDate(s){
   if(!s)return '';
@@ -407,7 +409,7 @@ function cm(){document.getElementById('mc').innerHTML='';}
    테마
 ═══════════════════════════════════════════ */
 function initTheme(){
-  var saved=localStorage.getItem('edu_theme')||'dark';
+  var saved=localStorage.getItem('edu_theme')||'light';
   document.documentElement.setAttribute('data-theme',saved);
   var btn=document.getElementById('themeToggle');
   if(btn)btn.textContent=saved==='dark'?'🌙':'☀️';

@@ -251,7 +251,7 @@ function openExamLinkInfo(traineeId){
   var t=trainee(traineeId);
   var eq=_curEq||(t&&t.equipment);
   if(!t||!eq){alert('대상자 정보에 교육 설비를 먼저 설정해주세요.');return;}
-  var url=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/exam.html?eq='+encodeURIComponent(eq)+'&tid='+encodeURIComponent(t.id);
+  var url=siteBase()+'/exam.html?eq='+encodeURIComponent(eq)+'&tid='+encodeURIComponent(t.id);
   mw('<div class="mtit">📝 '+esc(t.name)+' 필기평가 링크</div>'
     +'<div style="font-size:12px;color:var(--tx-second);margin-bottom:12px">방문 당일 현장 PC에서 이 주소를 열어 감독 하에 응시하게 하세요. '+esc(equipmentName(eq,'ko'))+' 문제은행에서 20문항이 무작위로 출제되고 제한 시간은 30분입니다. 정답은 응시자에게 공개되지 않습니다.</div>'
     +'<div class="fg"><input type="text" value="'+esc(url)+'" readonly onclick="this.select()" style="font-size:11px"></div>'
@@ -265,7 +265,7 @@ function sendExamEmailFor(traineeId){
   if(!t.email){alert('대상자 이메일이 등록되어 있지 않습니다. 대상자 정보 수정에서 먼저 입력해주세요.');return;}
   var url=(typeof getApplySheetsUrl==='function')?getApplySheetsUrl():'';
   if(!url){alert('신청서 Sheets가 연결되어 있지 않아 이메일을 보낼 수 없습니다. 상단 "⚙ 신청서 Sheets 설정"을 먼저 확인해주세요.');return;}
-  var link=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')+'/exam.html?eq='+encodeURIComponent(eq)+'&tid='+encodeURIComponent(t.id);
+  var link=siteBase()+'/exam.html?eq='+encodeURIComponent(eq)+'&tid='+encodeURIComponent(t.id);
   authedPost(url,{
     action:'sendExamEmail',to:t.email,traineeName:t.name,equipmentName:equipmentName(eq,'ko'),link:link
   })
