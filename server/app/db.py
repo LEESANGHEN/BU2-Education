@@ -1,0 +1,104 @@
+"""SQLite 저장소. 사용자·세션·로그인 실패·학습 진도·감사 기록."""
+import sqlite3, os, threading
+from contextlib import contextmanager
+
+DB_PATH = os.environ.get("EDU_DB", "/data/edu.sqlite3")
+_lock = threading.Lock()
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK(kind IN ('internal','external')),
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name TEXT NOT NULL,
+  org TEXT NOT NULL DEFAULT '',
+  pw_hash TEXT,
+  status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','disabled')),
+  access_from TEXT,            -- YYYY-MM-DD, 외부 교육생 열람 시작일
+  access_until TEXT,           -- YYYY-MM-DD, 이 날까지(포함) 열람 가능
+  must_change_pw INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  approved_at TEXT,
+  approved_by TEXT,
+  last_login_at TEXT,
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS sessions(
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL,
+  ip TEXT
+);
+CREATE TABLE IF NOT EXISTS login_fail(
+  key TEXT NOT NULL,
+  at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS login_fail_key ON login_fail(key, at);
+CREATE TABLE IF NOT EXISTS progress(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  last_page INTEGER NOT NULL,
+  max_page INTEGER NOT NULL,
+  pages_total INTEGER NOT NULL,
+  seen TEXT NOT NULL DEFAULT '',   -- 본 쪽 번호 비트맵(16진수)
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY(user_id, doc, lang)
+);
+CREATE TABLE IF NOT EXISTS audit(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '',
+  ip TEXT
+);
+"""
+
+_conn = None
+
+def conn():
+    global _conn
+    if _conn is None:
+        d = os.path.dirname(DB_PATH)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        _conn = sqlite3.connect(DB_PATH, check_same_thread=False, isolation_level=None)
+        _conn.row_factory = sqlite3.Row
+        _conn.execute("PRAGMA journal_mode=WAL")
+        _conn.execute("PRAGMA foreign_keys=ON")
+        _conn.executescript(SCHEMA)
+    return _conn
+
+def reset_for_tests(path):
+    global _conn, DB_PATH
+    if _conn is not None:
+        _conn.close()
+    _conn = None
+    DB_PATH = path
+
+@contextmanager
+def tx():
+    with _lock:
+        c = conn()
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            yield c
+            c.execute("COMMIT")
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
+
+def q(sql, args=()):
+    with _lock:
+        return conn().execute(sql, args).fetchall()
+
+def q1(sql, args=()):
+    rows = q(sql, args)
+    return rows[0] if rows else None
+
+def audit(c, actor, action, target="", detail="", ip=None):
+    c.execute("INSERT INTO audit(actor,action,target,detail,ip) VALUES(?,?,?,?,?)",
+              (actor, action, target, detail, ip))

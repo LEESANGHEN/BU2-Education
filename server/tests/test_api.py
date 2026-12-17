@@ -1,0 +1,191 @@
+import datetime as dt, hashlib, json
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db, main
+
+ADMIN = "boss@intekplus.com"
+PW = "Passw0rd!x"
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    db.reset_for_tests(str(tmp_path / "t.sqlite3"))
+    main.ADMIN_HASHES.clear()
+    main.ADMIN_HASHES.add(hashlib.sha256(ADMIN.encode()).hexdigest())
+    cat = tmp_path / "catalog.json"
+    cat.write_text(json.dumps({"items": [{"id": "basic-02"}]}), encoding="utf-8")
+    monkeypatch.setattr(main, "CATALOG_PATH", str(cat))
+
+    def fake_verify(tok):
+        if tok.startswith("bad"):
+            raise ValueError("bad")
+        email, verified = tok.split("|")
+        return {"email": email, "email_verified": verified == "1", "name": email.split("@")[0]}
+    monkeypatch.setattr(main, "verify_firebase", fake_verify)
+    return TestClient(main.app)
+
+
+def J(c, url, body=None):
+    return c.post(url, json=body or {})
+
+
+def staff(c, email=ADMIN):
+    r = J(c, "/api/auth/firebase", {"idToken": f"{email}|1"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def signup(c, email="agent@vn.example", name="Nguyen", org="Agent VN"):
+    return J(c, "/api/auth/signup", {"name": name, "email": email, "org": org, "password": PW})
+
+
+# ── 가입 ──
+def test_signup_requires_fields(client):
+    assert J(client, "/api/auth/signup", {"name": "", "email": "a@b.co", "org": "x", "password": PW}).json()["detail"] == "name_required"
+    assert J(client, "/api/auth/signup", {"name": "a", "email": "nope", "org": "x", "password": PW}).json()["detail"] == "email_invalid"
+    assert J(client, "/api/auth/signup", {"name": "a", "email": "a@b.co", "org": " ", "password": PW}).json()["detail"] == "org_required"
+    assert J(client, "/api/auth/signup", {"name": "a", "email": "a@b.co", "org": "x", "password": "short"}).json()["detail"] == "pw_rule"
+
+def test_signup_staff_email_rejected(client):
+    r = signup(client, email="kim@intekplus.com")
+    assert r.status_code == 400 and r.json()["detail"] == "use_staff_login"
+
+def test_signup_pending_cannot_login(client):
+    assert signup(client).json()["status"] == "pending"
+    r = J(client, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
+    assert r.status_code == 403 and r.json()["detail"] == "pending"
+    assert client.get("/api/auth/check").status_code == 401
+
+def test_duplicate_email(client):
+    signup(client)
+    assert signup(client).status_code == 409
+
+
+# ── 승인 · 기간 ──
+def approve(c, uid, af=None, au=None):
+    admin = TestClient(main.app)
+    staff(admin)
+    return J(admin, f"/api/admin/users/{uid}/approve", {"access_from": af, "access_until": au})
+
+def test_approve_then_login_and_check(client):
+    signup(client)
+    r = approve(client, 1)
+    assert r.status_code == 200
+    r = J(client, "/api/auth/login", {"email": "AGENT@vn.example ", "password": PW})
+    assert r.status_code == 200 and r.json()["state"] == "ok"
+    assert client.get("/api/auth/check").status_code == 204
+    assert client.get("/api/catalog").json()["items"][0]["id"] == "basic-02"
+
+def test_expired_period_blocks(client):
+    signup(client)
+    past = (dt.date.today() - dt.timedelta(days=10)).isoformat()
+    yday = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+    approve(client, 1, past, yday)
+    r = J(client, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
+    assert r.status_code == 403 and r.json()["detail"] == "expired"
+
+def test_not_started_blocks(client):
+    signup(client)
+    fut = (dt.date.today() + dt.timedelta(days=3)).isoformat()
+    approve(client, 1, fut, fut)
+    r = J(client, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
+    assert r.json()["detail"] == "not_started"
+
+def test_session_dies_when_period_ends(client, monkeypatch):
+    signup(client); approve(client, 1)
+    J(client, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
+    assert client.get("/api/auth/check").status_code == 204
+    monkeypatch.setattr(main, "today", lambda: "2999-01-01")
+    assert client.get("/api/auth/check").status_code == 401
+    assert client.get("/api/catalog").status_code == 403
+
+def test_bad_period_rejected(client):
+    signup(client)
+    assert approve(client, 1, "2026-12-10", "2026-12-01").status_code == 400
+
+def test_reject_and_disable_kill_session(client):
+    signup(client); approve(client, 1)
+    J(client, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
+    admin = TestClient(main.app); staff(admin)
+    assert J(admin, "/api/admin/users/1/disable").status_code == 200
+    assert client.get("/api/auth/check").status_code == 401
+
+
+# ── 로그인 실패 제한 ──
+def test_lockout_after_5_failures(client):
+    signup(client); approve(client, 1)
+    for _ in range(5):
+        assert J(client, "/api/auth/login", {"email": "agent@vn.example", "password": "Wrong0!xx"}).status_code == 401
+    r = J(client, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
+    assert r.status_code == 429
+
+
+# ── 사내 직원 ──
+def test_staff_auto_approved(client):
+    u = staff(client, "kim@intekplus.com")
+    assert u["kind"] == "internal" and u["state"] == "ok" and not u["admin"]
+    assert client.get("/api/auth/check").status_code == 204
+
+def test_staff_requires_verified_company_email(client):
+    assert J(client, "/api/auth/firebase", {"idToken": "kim@intekplus.com|0"}).status_code == 403
+    assert J(client, "/api/auth/firebase", {"idToken": "kim@gmail.com|1"}).status_code == 403
+    assert J(client, "/api/auth/firebase", {"idToken": "bad"}).status_code == 401
+
+def test_admin_flag_and_admin_only(client):
+    assert staff(client)["admin"] is True
+    other = TestClient(main.app); staff(other, "kim@intekplus.com")
+    assert other.get("/api/admin/users").status_code == 403
+    assert client.get("/api/admin/users").status_code == 200
+
+def test_admin_cannot_touch_internal(client):
+    staff(client)
+    assert J(client, "/api/admin/users/1/disable").status_code == 400
+
+
+# ── 비밀번호 ──
+def test_reset_and_change_password(client):
+    signup(client); approve(client, 1)
+    admin = TestClient(main.app); staff(admin)
+    temp = J(admin, "/api/admin/users/1/reset-password").json()["temp_password"]
+    r = J(client, "/api/auth/login", {"email": "agent@vn.example", "password": temp})
+    assert r.status_code == 200 and r.json()["must_change_pw"] is True
+    assert J(client, "/api/auth/password", {"current": temp, "new": "NewPassw0rd!"}).status_code == 200
+    assert client.get("/api/me").json()["user"]["must_change_pw"] is False
+
+
+# ── 진도 ──
+def test_progress(client):
+    staff(client, "kim@intekplus.com")
+    for p in (1, 2, 2, 5):
+        assert J(client, "/api/progress", {"doc": "basic-02", "lang": "ko", "page": p, "total": 17}).status_code == 200
+    it = client.get("/api/progress").json()["items"][0]
+    assert it["last_page"] == 5 and it["seen"] == 3 and it["pages_total"] == 17
+    assert J(client, "/api/progress", {"doc": "../x", "lang": "ko", "page": 1, "total": 1}).status_code == 400
+    assert J(client, "/api/progress", {"doc": "a", "lang": "ko", "page": 9, "total": 3}).status_code == 400
+
+
+# ── 보안 ──
+def test_logged_out_blocked(client):
+    assert client.get("/api/catalog").status_code == 401
+    assert client.get("/api/progress").status_code == 401
+
+def test_non_json_and_cross_origin_writes_refused(client):
+    assert client.post("/api/auth/login", data="email=a").status_code == 415
+    r = client.post("/api/auth/login", json={"email": "a@b.co", "password": "x"}, headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+
+def test_logout(client):
+    staff(client, "kim@intekplus.com")
+    J(client, "/api/auth/logout")
+    assert client.get("/api/auth/check").status_code == 401
+
+
+def test_allowed_host_passes_behind_proxy(client, monkeypatch):
+    # 앞단 프록시가 Host 를 내부 주소로 바꿔도, 허용한 사이트 주소에서 온 쓰기는 통과하고 다른 곳은 막힌다
+    monkeypatch.setattr(main, "ALLOWED_HOSTS", {"edu.intekplus.com"})
+    h = {"Host": "172.30.0.1:18080"}
+    r = client.post("/api/auth/logout", json={}, headers=dict(h, Origin="https://edu.intekplus.com"))
+    assert r.status_code == 200
+    r = client.post("/api/auth/logout", json={}, headers=dict(h, Origin="https://evil.example"))
+    assert r.status_code == 403

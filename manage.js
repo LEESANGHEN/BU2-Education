@@ -1,0 +1,124 @@
+/* ═══════════════════════════════════════════
+   가입 승인 (manage.html) — 관리자 전용(서버가 관리자 목록으로 다시 확인한다)
+   외부 교육생 가입을 승인하면서 열람 기간(시작일~종료일)을 정한다. 기간이 끝나면 자동으로 막힌다.
+   참고한 패턴: GitHub 조직 초대 승인 목록, Slack 가입 요청 승인(대기 건수 배지 + 한 줄 처리)
+═══════════════════════════════════════════ */
+var AM={tab:'pending',items:[],pending:0,audit:null};
+var AM_ST={pending:['승인 대기','warn'],approved:['승인됨','ok'],rejected:['거절','bad'],disabled:['사용 중지','']};
+function amDate(s){return s?String(s).slice(0,10):'';}
+function amToday(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+function amPlus(days){var d=new Date();d.setDate(d.getDate()+days);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+
+function amStateBadge(u){
+  var st=AM_ST[u.status]||[u.status,''];
+  var extra='';
+  if(u.status==='approved'){
+    if(u.state==='expired')extra=' <span class="e-badge bad">기간 끝남</span>';
+    else if(u.state==='not_started')extra=' <span class="e-badge">시작 전</span>';
+  }
+  return '<span class="e-badge '+st[1]+'">'+st[0]+'</span>'+extra;
+}
+function amRow(u){
+  var acts='';
+  if(u.status==='pending')acts='<button class="e-btn sm pri" onclick="amApprove('+u.id+')">승인</button><button class="e-btn sm danger" onclick="amAct('+u.id+',\'reject\',\'거절\')">거절</button>';
+  else if(u.status==='approved')acts='<button class="e-btn sm" onclick="amApprove('+u.id+')">기간 변경</button><button class="e-btn sm" onclick="amReset('+u.id+')">임시 비밀번호</button><button class="e-btn sm danger" onclick="amAct('+u.id+',\'disable\',\'사용 중지\')">사용 중지</button>';
+  else acts='<button class="e-btn sm" onclick="amApprove('+u.id+')">다시 승인</button>';
+  return '<tr><td class="who"><b>'+eesc(u.name)+'</b><span>'+eesc(u.email)+'</span></td>'
+    +'<td>'+eesc(u.org)+'</td>'
+    +'<td>'+amStateBadge(u)+'</td>'
+    +'<td>'+(u.access_until?eesc(amDate(u.access_from))+' ~ '+eesc(amDate(u.access_until)):'<span style="color:var(--e-tx3)">-</span>')+'</td>'
+    +'<td style="color:var(--e-tx3);font-size:13px">'+eesc(amDate(u.created_at))+'</td>'
+    +'<td style="color:var(--e-tx3);font-size:13px">'+eesc(amDate(u.last_login_at))+'</td>'
+    +'<td><div class="a-acts">'+acts+'</div></td></tr>';
+}
+function amRender(){
+  var root=document.getElementById('amRoot');
+  var ext=AM.items.filter(function(u){return u.kind==='external';});
+  var groups={pending:[],approved:[],closed:[],staff:AM.items.filter(function(u){return u.kind==='internal';})};
+  ext.forEach(function(u){if(u.status==='pending')groups.pending.push(u);else if(u.status==='approved')groups.approved.push(u);else groups.closed.push(u);});
+  var names={pending:'승인 대기',approved:'승인됨',closed:'거절·중지',staff:'직원',audit:'처리 기록'};
+  var tabs=['pending','approved','closed','staff','audit'].map(function(t){
+    var c=t==='audit'?'':'<span class="cnt">'+groups[t].length+'</span>';
+    return '<button class="e-tab'+(AM.tab===t?' on':'')+'" onclick="amTab(\''+t+'\')">'+names[t]+c+'</button>';
+  }).join('');
+  var body;
+  if(AM.tab==='audit'){
+    var rows=(AM.audit||[]).map(function(a){return '<tr><td style="white-space:nowrap;font-size:13px">'+eesc(a.at)+'</td><td>'+eesc(a.actor)+'</td><td>'+eesc(a.action)+'</td><td>'+eesc(a.target)+'</td><td>'+eesc(a.detail)+'</td><td style="font-size:12px;color:var(--e-tx3)">'+eesc(a.ip||'')+'</td></tr>';}).join('');
+    body=AM.audit?'<table class="a-table"><thead><tr><th>시각(UTC)</th><th>처리자</th><th>작업</th><th>대상</th><th>내용</th><th>IP</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="m-empty">기록이 없습니다.</td></tr>')+'</tbody></table>'
+      :'<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
+  }else if(AM.tab==='staff'){
+    body='<p style="color:var(--e-tx2);font-size:14px;margin:0 0 14px">인텍플러스 직원은 회사 계정으로 로그인하면 자동으로 들어옵니다. 승인할 필요가 없습니다.</p>'
+      +'<table class="a-table"><thead><tr><th>이름</th><th>이메일</th><th>처음 로그인</th><th>마지막 로그인</th></tr></thead><tbody>'
+      +groups.staff.map(function(u){return '<tr><td><b>'+eesc(u.name)+'</b>'+(u.admin?' <span class="e-badge pri">관리자</span>':'')+'</td><td>'+eesc(u.email)+'</td><td style="font-size:13px">'+eesc(amDate(u.created_at))+'</td><td style="font-size:13px">'+eesc(amDate(u.last_login_at))+'</td></tr>';}).join('')
+      +'</tbody></table>';
+  }else{
+    var list=groups[AM.tab];
+    body=list.length?'<table class="a-table"><thead><tr><th>교육생</th><th>소속</th><th>상태</th><th>열람 기간</th><th>가입일</th><th>마지막 로그인</th><th></th></tr></thead><tbody>'+list.map(amRow).join('')+'</tbody></table>'
+      :'<div class="m-empty">'+(AM.tab==='pending'?'승인을 기다리는 가입 신청이 없습니다.':'해당하는 교육생이 없습니다.')+'</div>';
+  }
+  root.innerHTML='<div class="e-wrap m-head"><h1>가입 승인</h1><p>외부 교육생의 가입 신청을 확인하고, 자료를 볼 수 있는 기간을 정해 승인합니다. 기간이 끝나면 자동으로 로그인과 열람이 막힙니다.</p></div>'
+    +'<div class="m-bar"><div class="e-wrap m-bar-in"><div class="e-tabs">'+tabs+'</div><button class="e-btn sm" style="margin-left:auto" onclick="amLoad()">새로고침</button></div></div>'
+    +'<div class="e-wrap m-body">'+body+'</div>';
+}
+function amTab(t){AM.tab=t;if(t==='audit'&&!AM.audit)eduApi('/api/admin/audit').then(function(d){AM.audit=d.items;amRender();});amRender();}
+function amLoad(){
+  AM.audit=null;
+  eduApi('/api/admin/users').then(function(d){AM.items=d.items;AM.pending=d.pending;amRender();if(AM.tab==='audit')amTab('audit');},function(e){
+    document.getElementById('amRoot').innerHTML='<div class="e-wrap m-body"><div class="e-msg err">'+(e.code==='admin_only'?'관리자로 지정된 계정만 쓸 수 있는 화면입니다.':'목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.')+'</div></div>';
+  });
+}
+function amFind(id){return AM.items.filter(function(u){return u.id===id;})[0];}
+
+function amApprove(id){
+  var u=amFind(id);
+  var from=u.access_from||amToday(),until=u.access_until||amPlus(90);
+  eduModal(eduHead()+'<div class="e-modal-bd"><h2>열람 기간 정하기</h2><p class="sub"><b>'+eesc(u.name)+'</b> ('+eesc(u.org)+', '+eesc(u.email)+')</p>'
+    +'<div id="eduMsgBox"></div>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="e-field"><label for="am_from">시작일</label><input class="e-in" type="date" id="am_from" value="'+from+'"></div>'
+    +'<div class="e-field"><label for="am_until">종료일 (이날까지 열람)</label><input class="e-in" type="date" id="am_until" value="'+until+'"></div></div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 16px">'
+      +[14,30,60,90].map(function(d){return '<button class="e-btn sm" onclick="document.getElementById(\'am_from\').value=\''+amToday()+'\';document.getElementById(\'am_until\').value=\''+amPlus(d)+'\'">오늘부터 '+d+'일</button>';}).join('')+'</div>'
+    +'<div class="e-field"><label for="am_note">메모 (선택)</label><input class="e-in" id="am_note" maxlength="200" placeholder="예: 1월 NBGA L1 방문 교육" value="'+eesc(u.note||'')+'"></div>'
+    +'<button class="e-btn pri lg block" onclick="amDoApprove('+id+',this)">승인</button></div>');
+}
+function amDoApprove(id,btn){
+  var f=eduV('am_from'),t=eduV('am_until');
+  if(!f||!t||t<f){eduShowMsg('err','종료일이 시작일보다 앞설 수 없습니다.');return;}
+  btn.disabled=true;
+  eduApi('/api/admin/users/'+id+'/approve',{access_from:f,access_until:t,note:eduV('am_note')}).then(function(){eduCloseModal();amLoad();},
+    function(){btn.disabled=false;eduShowMsg('err','처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');});
+}
+function amAct(id,act,label){
+  var u=amFind(id);
+  eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+eesc(label)+'</h2><p class="sub"><b>'+eesc(u.name)+'</b> ('+eesc(u.email)+') 을(를) '+eesc(label)+' 처리합니다. 로그인해 있으면 바로 로그아웃됩니다.</p>'
+    +'<div id="eduMsgBox"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="e-btn" onclick="eduCloseModal()">취소</button>'
+    +'<button class="e-btn pri" onclick="amDoAct('+id+',\''+act+'\',this)">'+eesc(label)+'</button></div></div>');
+}
+function amDoAct(id,act,btn){
+  btn.disabled=true;
+  eduApi('/api/admin/users/'+id+'/'+act,{}).then(function(){eduCloseModal();amLoad();},function(){btn.disabled=false;eduShowMsg('err','처리하지 못했습니다.');});
+}
+function amReset(id){
+  var u=amFind(id);
+  eduModal(eduHead()+'<div class="e-modal-bd"><h2>임시 비밀번호 발급</h2><p class="sub"><b>'+eesc(u.name)+'</b> ('+eesc(u.email)+')의 비밀번호를 임시 비밀번호로 바꿉니다. 교육생은 다음 로그인 때 새 비밀번호를 정해야 합니다.</p>'
+    +'<div id="eduMsgBox"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="e-btn" onclick="eduCloseModal()">취소</button>'
+    +'<button class="e-btn pri" onclick="amDoReset('+id+',this)">발급</button></div></div>');
+}
+function amDoReset(id,btn){
+  btn.disabled=true;
+  eduApi('/api/admin/users/'+id+'/reset-password',{}).then(function(d){
+    var m=document.querySelector('#eduModal .e-modal-bd');
+    m.innerHTML='<h2>임시 비밀번호</h2><p class="sub">이 창을 닫으면 다시 볼 수 없습니다. 교육생에게 메일이나 메신저가 아닌 방법(전화·대면)으로 전해 주세요.</p>'
+      +'<div class="a-temp" id="amTemp">'+eesc(d.temp_password)+'</div>'
+      +'<div style="display:flex;gap:8px;justify-content:flex-end"><button class="e-btn" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById(\'amTemp\').textContent);this.textContent=\'복사됨\'">복사</button><button class="e-btn pri" onclick="eduCloseModal()">닫기</button></div>';
+  },function(){btn.disabled=false;eduShowMsg('err','발급하지 못했습니다.');});
+}
+
+window.EDU_LANG_IN_HEADER=false;
+document.addEventListener('DOMContentLoaded',function(){
+  document.getElementById('amRoot').innerHTML='<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
+  EDU.require(function(u){
+    if(!u.admin){document.getElementById('amRoot').innerHTML='<div class="e-wrap m-body"><div class="e-msg err">관리자로 지정된 계정만 쓸 수 있는 화면입니다.</div></div>';return;}
+    amLoad();
+  });
+});
