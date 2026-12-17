@@ -373,7 +373,13 @@ function eduDoChangePw(btn){
 
 document.addEventListener('DOMContentLoaded',function(){
   var qs=new URLSearchParams(location.search);
-  EDU_NEXT=qs.get('next');
+  EDU_NEXT=(qs.get('next')||'').replace(/^\/+/,'')||null;  /* nginx 가 붙인 앞 / 는 떼고, 같은 사이트 화면만 허용(아래 정규식) */
+  if(EDU_NEXT&&EDU_NEXT.indexOf('?')<0){
+    /* nginx 는 원래 주소의 쿼리를 login·next 뒤에 그대로 붙여 보낸다 → 다시 next 에 묶는다 */
+    var rest=new URLSearchParams();
+    qs.forEach(function(v,k){if(k!=='login'&&k!=='next'&&k!=='logout')rest.append(k,v);});
+    if(rest.toString())EDU_NEXT+='?'+rest.toString();
+  }
   var fbReady=Promise.resolve();
   if(typeof firebase!=='undefined'&&typeof FIREBASE_CONFIG!=='undefined'){
     try{if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);}catch(e){}
@@ -400,8 +406,8 @@ document.addEventListener('DOMContentLoaded',function(){
     }
     if(qs.get('login')||qs.get('logout')){
       qs.delete('logout');
-      if(EDU.ok())qs.delete('login'),qs.delete('next');
-      history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs.toString():'')+location.hash);
+      if(EDU.ok())history.replaceState(null,'',location.pathname+location.hash);
+      else{qs.delete('logout');history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs.toString():'')+location.hash);}
     }
   });
 });
