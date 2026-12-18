@@ -112,7 +112,21 @@ def conn():
         _conn.execute("PRAGMA journal_mode=WAL")
         _conn.execute("PRAGMA foreign_keys=ON")
         _conn.executescript(SCHEMA)
+        _migrate(_conn)
     return _conn
+
+# 이미 만들어진 DB 에 나중에 생긴 칸을 더한다(SQLite 는 ADD COLUMN 만 하면 기존 행은 기본값을 갖는다)
+_ADD_COLUMNS = {
+    "inquiries": [("title", "TEXT NOT NULL DEFAULT ''"), ("secret", "INTEGER NOT NULL DEFAULT 1"),
+                  ("answer", "TEXT"), ("answered_at", "TEXT"), ("answered_by", "TEXT"), ("updated_at", "TEXT")],
+}
+
+def _migrate(c):
+    for table, cols in _ADD_COLUMNS.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        for name, decl in cols:
+            if name not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
 def reset_for_tests(path):
     global _conn, DB_PATH

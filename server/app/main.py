@@ -19,7 +19,10 @@ from . import db
 INTERNAL_DOMAIN = os.environ.get("EDU_INTERNAL_DOMAIN", "@intekplus.com").lower()
 ADMIN_HASHES = {h.strip().lower() for h in os.environ.get(
     "EDU_ADMIN_EMAIL_HASHES",
-    "3c4183ada38f61988b337616d449e3a546bc763755b393aca46ea457451a2c1f").split(",") if h.strip()}
+    # 관리자(회사 메일 SHA-256): 이상헌 부장, 한광일 선임, 최형석(2026-12-18 지정)
+    "3c4183ada38f61988b337616d449e3a546bc763755b393aca46ea457451a2c1f,"
+    "c5328ae9da66e074065fe8214c677831159992b47b12984817e14cc695c04843,"
+    "877006060b9ccfb04554d455926d8790e45cf062da87532f27375be98a820caa").split(",") if h.strip()}
 CATALOG_PATH = os.environ.get("EDU_CATALOG", "/media/catalog.json")
 # 쓰기 요청을 받아 줄 사이트 주소(앞단 프록시가 Host 를 바꿔도 통과하도록). 예: edu.intekplus.com
 ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("EDU_ALLOWED_HOSTS", "").split(",") if h.strip()}
@@ -102,13 +105,16 @@ INQ_CATS = {"signup": "가입·승인", "schedule": "교육 일정", "exam": "�
 INQ_EQUIPS = {"", "smtv", "nbga", "qpm", "fcb3d"}
 INQ_LIMIT_PER_HOUR = 5
 
-def notify_inquiry(cat: str, equip: str, name: str, org: str, message: str, open_n: int):
-    facts = [("분류", INQ_CATS.get(cat, cat)), ("이름", _plain(name, 60)), ("소속", _plain(org, 100) if org else "-")]
+def notify_inquiry(cat: str, equip: str, name: str, org: str, message: str, open_n: int, title: str = "", post_id: Optional[int] = None):
+    facts = ([("제목", _plain(title, 100))] if title else []) + [("분류", INQ_CATS.get(cat, cat)), ("이름", _plain(name, 60)), ("소속", _plain(org, 100) if org else "-")]
     if equip:
         facts.append(("설비", "iSIS-" + equip.upper()))
     facts += [("접수 시각", _kst()), ("답변 대기", f"{open_n}건")]
     msg = _plain(message, 300) + ("…" if len(message) > 300 else "")
-    _send_card("inquiry", teams_card("교육센터 문의가 들어왔습니다", facts, "문의 화면 열기", "/manage.html#inquiries", msg))
+    if post_id:  # 로그인한 교육생이 게시판에 쓴 글 → 그 글로 바로 가서 답변
+        _send_card("inquiry", teams_card("교육센터 문의 게시판에 글이 올라왔습니다", facts, "글 열고 답변하기", f"/help.html#board/{post_id}", msg))
+    else:
+        _send_card("inquiry", teams_card("교육센터 문의가 들어왔습니다", facts, "문의 화면 열기", "/manage.html#inquiries", msg))
 
 
 # ── 공통 ──
@@ -635,8 +641,8 @@ def inquiry(body: InquiryIn, req: Request, bg: BackgroundTasks):
     if n >= INQ_LIMIT_PER_HOUR:
         err(429, "too_many")
     with db.tx() as c:
-        c.execute("INSERT INTO inquiries(category,equip,message,name,email,org,user_id,lang,ip) VALUES(?,?,?,?,?,?,?,?,?)",
-                  (body.category, equip, msg, name, email, org, u["id"] if u else None, body.lang[:10], ip))
+        c.execute("INSERT INTO inquiries(category,equip,title,message,secret,name,email,org,user_id,lang,ip) VALUES(?,?,?,?,1,?,?,?,?,?,?)",
+                  (body.category, equip, _title_from(msg), msg, name, email, org, u["id"] if u else None, body.lang[:10], ip))
     open_n = db.q1("SELECT COUNT(*) n FROM inquiries WHERE status='open'")["n"]
     if TEAMS_WEBHOOK:
         bg.add_task(notify_inquiry, body.category, equip, name, org, msg, open_n)
@@ -644,7 +650,7 @@ def inquiry(body: InquiryIn, req: Request, bg: BackgroundTasks):
 
 @app.get("/api/admin/inquiries")
 def admin_inquiries(a=Depends(need_admin)):
-    items = [dict(r) for r in db.q("SELECT id,created_at,category,equip,message,name,email,org,lang,status,done_at,done_by "
+    items = [dict(r) for r in db.q("SELECT id,created_at,category,equip,title,message,secret,user_id,answer,answered_at,answered_by,name,email,org,lang,status,done_at,done_by "
                                     "FROM inquiries ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 500")]
     return {"items": items, "open": sum(1 for i in items if i["status"] == "open")}
 
@@ -666,3 +672,148 @@ def admin_inquiry_status(iid: int, body: InqStatusIn, req: Request, a=Depends(ne
 # ── 사전학습 · 필기평가 · 문제은행(예전 Google Apps Script 를 대신한다) ──
 from .learn import router as _learn_router  # noqa: E402
 app.include_router(_learn_router)
+
+
+
+# ── 문의 게시판(로그인한 사용자) ──
+# 참고한 패턴: 국내 서비스 1:1 문의 게시판(비밀글 자물쇠·답변 상태 배지), GitHub Discussions 의 답변 표시
+BOARD_PAGE = 15
+BOARD_LIMIT_PER_HOUR = 10
+
+def _title_from(msg: str) -> str:
+    t = " ".join(msg.split())
+    return t[:40] + ("…" if len(t) > 40 else "")
+
+def _mask(name: str) -> str:
+    name = (name or "").strip()
+    return name[:1] + "**" if name else "***"
+
+def _can_read(row, u, admin: bool) -> bool:
+    return admin or row["user_id"] == u["id"] or (row["user_id"] is not None and not row["secret"])
+
+def _board_item(row, u, admin: bool) -> dict:
+    mine = row["user_id"] == u["id"]
+    readable = _can_read(row, u, admin)
+    return {"id": row["id"], "category": row["category"], "equip": row["equip"],
+            "title": row["title"] if readable else "", "secret": bool(row["secret"]), "locked": not readable,
+            "author": (row["name"] if (mine or admin) else _mask(row["name"])), "org": row["org"] if admin else "",
+            "guest": row["user_id"] is None, "mine": mine, "status": row["status"], "created_at": row["created_at"]}
+
+class BoardIn(BaseModel):
+    category: str
+    equip: str = ""
+    title: str
+    message: str
+    secret: bool = False
+    lang: str = ""
+
+class AnswerIn(BaseModel):
+    answer: str
+
+def _board_check(body: BoardIn):
+    if body.category not in INQ_CATS:
+        err(400, "category_invalid")
+    equip = body.equip.strip().lower()
+    if equip not in INQ_EQUIPS:
+        err(400, "equip_invalid")
+    title, msg = " ".join(body.title.split()), body.message.strip()
+    if not (2 <= len(title) <= 100):
+        err(400, "title_length")
+    if not (5 <= len(msg) <= 3000):
+        err(400, "message_length")
+    return equip, title, msg
+
+def _row(iid: int):
+    r = db.q1("SELECT * FROM inquiries WHERE id=?", (iid,))
+    if not r:
+        err(404, "not_found")
+    return r
+
+@app.get("/api/board")
+def board_list(q: str = "", cat: str = "", mine: int = 0, page: int = 1, u=Depends(need_user)):
+    admin = public_user(u)["admin"]
+    where, args = [], []
+    if not admin:
+        where.append("user_id IS NOT NULL")  # 로그인 없이 보낸 문의는 관리자만
+    if mine:
+        where.append("user_id=?"); args.append(u["id"])
+    if cat in INQ_CATS:
+        where.append("category=?"); args.append(cat)
+    q = q.strip()[:50]
+    if q:  # 비밀글 내용은 남이 검색으로 찾지 못하게 볼 수 있는 글에서만 찾는다
+        where.append("(title LIKE ? OR message LIKE ?)"); args += [f"%{q}%"] * 2
+        if not admin:
+            where.append("(secret=0 OR user_id=?)"); args.append(u["id"])
+    w = (" WHERE " + " AND ".join(where)) if where else ""
+    total = db.q1(f"SELECT COUNT(*) n FROM inquiries{w}", tuple(args))["n"]
+    page = max(1, page)
+    rows = db.q(f"SELECT * FROM inquiries{w} ORDER BY id DESC LIMIT ? OFFSET ?", tuple(args) + (BOARD_PAGE, (page - 1) * BOARD_PAGE))
+    return {"items": [_board_item(r, u, admin) for r in rows], "total": total, "page": page, "size": BOARD_PAGE, "admin": admin}
+
+@app.get("/api/board/{iid}")
+def board_get(iid: int, u=Depends(need_user)):
+    admin = public_user(u)["admin"]
+    r = _row(iid)
+    if not _can_read(r, u, admin):
+        err(403, "secret")
+    d = _board_item(r, u, admin)
+    d.update({"message": r["message"], "answer": r["answer"] or "", "answered_at": r["answered_at"],
+              "updated_at": r["updated_at"], "can_edit": d["mine"] and not r["answer"], "can_delete": d["mine"] or admin})
+    if admin:
+        d.update({"email": r["email"], "answered_by": r["answered_by"], "lang": r["lang"]})
+    return d
+
+@app.post("/api/board")
+def board_create(body: BoardIn, req: Request, bg: BackgroundTasks, u=Depends(need_user)):
+    equip, title, msg = _board_check(body)
+    n = db.q1("SELECT COUNT(*) n FROM inquiries WHERE user_id=? AND created_at > datetime('now','-1 hour')", (u["id"],))["n"]
+    if n >= BOARD_LIMIT_PER_HOUR:
+        err(429, "too_many")
+    with db.tx() as c:
+        cur = c.execute("INSERT INTO inquiries(category,equip,title,message,secret,name,email,org,user_id,lang,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (body.category, equip, title, msg, 1 if body.secret else 0, u["name"], u["email"], u["org"], u["id"], body.lang[:10], client_ip(req)))
+        iid = cur.lastrowid
+    open_n = db.q1("SELECT COUNT(*) n FROM inquiries WHERE status='open'")["n"]
+    if TEAMS_WEBHOOK:
+        bg.add_task(notify_inquiry, body.category, equip, u["name"], u["org"], msg, open_n, title, iid)
+    return {"ok": True, "id": iid}
+
+@app.post("/api/board/{iid}/edit")
+def board_edit(iid: int, body: BoardIn, u=Depends(need_user)):
+    r = _row(iid)
+    if r["user_id"] != u["id"]:
+        err(403, "not_owner")
+    if r["answer"]:
+        err(409, "answered")  # 답변이 달린 글은 고치지 않는다(답과 질문이 어긋나지 않게)
+    equip, title, msg = _board_check(body)
+    with db.tx() as c:
+        c.execute("UPDATE inquiries SET category=?,equip=?,title=?,message=?,secret=?,updated_at=datetime('now') WHERE id=?",
+                  (body.category, equip, title, msg, 1 if body.secret else 0, iid))
+    return {"ok": True}
+
+@app.post("/api/board/{iid}/delete")
+def board_delete(iid: int, req: Request, u=Depends(need_user)):
+    r = _row(iid)
+    admin = public_user(u)["admin"]
+    if not (admin or r["user_id"] == u["id"]):
+        err(403, "not_owner")
+    with db.tx() as c:
+        c.execute("DELETE FROM inquiries WHERE id=?", (iid,))
+        if admin and r["user_id"] != u["id"]:
+            db.audit(c, u["email"], "inquiry_delete", str(iid), _plain(r["title"], 60), client_ip(req))
+    return {"ok": True}
+
+@app.post("/api/admin/board/{iid}/answer")
+def board_answer(iid: int, body: AnswerIn, req: Request, a=Depends(need_admin)):
+    _row(iid)
+    ans = body.answer.strip()
+    if len(ans) > 5000:
+        err(400, "answer_length")
+    with db.tx() as c:
+        if ans:
+            c.execute("UPDATE inquiries SET answer=?,answered_at=datetime('now'),answered_by=?,status='done',done_at=datetime('now'),done_by=? WHERE id=?",
+                      (ans, a["name"] or a["email"], a["email"], iid))
+        else:
+            c.execute("UPDATE inquiries SET answer=NULL,answered_at=NULL,answered_by=NULL,status='open',done_at=NULL,done_by=NULL WHERE id=?", (iid,))
+        db.audit(c, a["email"], "inquiry_answer" if ans else "inquiry_answer_clear", str(iid), "", client_ip(req))
+    return {"ok": True}

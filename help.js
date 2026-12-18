@@ -180,7 +180,7 @@ function hpSend(btn){
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(b.email))return show(hpx('e_email_invalid'));
   }
   btn.disabled=true;
-  eduApi('/api/inquiry',b).then(function(){HP.sent=true;document.getElementById('hpForm').innerHTML=hpFormHtml();},
+  eduApi('/api/inquiry',b).then(function(){HP.sent=true;hbRender();},
     function(e){btn.disabled=false;show(hpx('e_'+e.code)||hpx('e_net'));});
 }
 
@@ -191,11 +191,236 @@ function renderHelp(){
       +'<input class="e-in" id="hpQ" type="search" placeholder="'+hpEsc(hpx('search'))+'" value="'+hpEsc(HP.q)+'" oninput="hpSearch(this.value)"></div></div></section>'
     +'<main class="e-wrap hp-main">'
       +'<section id="faq"><h2>'+hpEsc(hpx('faqT'))+'</h2><div class="hp-faq" id="hpFaq">'+hpFaqHtml()+'</div></section>'
-      +'<section id="ask" class="hp-ask"><h2>'+hpEsc(hpx('askT'))+'</h2><p class="hp-sub">'+hpEsc(hpx('askP'))+'</p><div id="hpForm">'+hpFormHtml()+'</div></section>'
+      +'<section id="ask" class="hp-ask"><h2 id="hpAskT">'+hpEsc(hpx('askT'))+'</h2><p class="hp-sub" id="hpAskP">'+hpEsc(hpx('askP'))+'</p><div id="hpForm"></div></section>'
     +'</main>';
   document.title=hpx('faqT')+' · '+shT('brand');
-  if(location.hash==='#ask'||location.hash==='#faq'){var t=document.getElementById(location.hash.slice(1));if(t)setTimeout(function(){t.scrollIntoView();},30);}
+  hbRender();
+  if(/^#board/.test(location.hash)){var a=document.getElementById('ask');if(a)setTimeout(function(){a.scrollIntoView();},30);}
+  else if(location.hash==='#ask'||location.hash==='#faq'){var t=document.getElementById(location.hash.slice(1));if(t)setTimeout(function(){t.scrollIntoView();},30);}
 }
-window.onEduAuth=function(){var f=document.getElementById('hpForm');if(f&&!HP.sent)f.innerHTML=hpFormHtml();};
+window.onEduAuth=function(){if(!HB.dirty)hbRender();};
 (function(){var prev=window.onSiteLang;window.onSiteLang=function(l){if(prev)prev(l);renderHelp();};})();
 document.addEventListener('DOMContentLoaded',renderHelp);
+
+/* ═══════════════════════════════════════════
+   문의 게시판: 로그인한 사용자는 게시판, 로그인 안 한 사람은 위 문의 양식.
+   참고한 패턴: 국내 서비스 1:1 문의 게시판(비밀글 자물쇠, 답변 대기·완료 배지, 답변은 글 아래 상자),
+   GitHub Issues 목록(내 글만 거르기, 검색)과 Zendesk 요청 화면(답변 달린 글은 수정 잠금).
+═══════════════════════════════════════════ */
+var HB_I18N={
+ko:{bSecretTag:'비밀글',bT:'문의 게시판',bP:'궁금한 점을 글로 남기면 교육 담당자가 이 게시판에 답변을 답니다. 비밀글은 나와 교육 담당자만 볼 수 있습니다.',
+  bWrite:'글쓰기',bSearch:'제목이나 내용으로 검색',bAllCat:'모든 분류',bMine:'내 글만',bNo:'번호',bTitle:'제목',bAuthor:'작성자',bStatus:'상태',bDate:'작성일',
+  sOpen:'답변 대기',sDone:'답변 완료',bLocked:'비밀글입니다',bEmpty:'아직 글이 없습니다. 첫 문의를 남겨 보세요.',bNoHit:'찾는 글이 없습니다.',
+  bSecret:'비밀글로 쓰기',bSecretHint:'나와 교육 담당자만 볼 수 있습니다.',bTitlePh:'한 줄로 요약해 주세요',bSave:'등록',bEditSave:'수정 완료',bCancel:'취소',
+  bList:'목록',bEdit:'수정',bDel:'삭제',bDelQ:'이 글을 지울까요? 지운 글은 되살릴 수 없습니다.',bLeaveQ:'쓰던 내용이 사라집니다. 나갈까요?',
+  bAnswer:'교육 담당자 답변',bWaiting:'교육 담당자가 확인하고 있습니다. 답변이 달리면 이 글에서 볼 수 있습니다.',bAnsWrite:'답변 쓰기',bAnsSave:'답변 등록',bAnsUpd:'답변 수정',
+  bAnsPh:'답변은 글쓴이에게 이 게시판으로 보입니다.',bGuest:'로그인 없이 보낸 문의',bEdited:'수정됨',bLockedEdit:'답변이 달린 글은 고칠 수 없습니다. 더 물어볼 내용은 새 글로 남겨 주세요.',
+  bNeedLogin:'게시판 글은 로그인해야 볼 수 있습니다.',bLogin:'로그인',gLogin:'로그인하면 문의 게시판에서 지난 문의와 답변을 볼 수 있습니다.',bPrev:'이전',bNext:'다음',
+  bReplyMail:'답변 이메일',bAdminInfo:'관리자에게만 보이는 정보',
+  e_title_length:'제목을 2자 이상 100자 이하로 적어 주세요.',e_secret:'비밀글이라 볼 수 없습니다.',e_not_found:'글이 없거나 지워졌습니다.',e_answered:'답변이 달린 글은 고칠 수 없습니다.',e_answer_length:'답변이 너무 깁니다.',e_load:'목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.'},
+en:{bSecretTag:'Private',bT:'Question board',bP:'Post your question and the training coordinator will answer it here. Private posts are visible only to you and the coordinator.',
+  bWrite:'New post',bSearch:'Search titles and text',bAllCat:'All categories',bMine:'My posts',bNo:'No.',bTitle:'Title',bAuthor:'Author',bStatus:'Status',bDate:'Posted',
+  sOpen:'Waiting',sDone:'Answered',bLocked:'Private post',bEmpty:'No posts yet. Ask the first question.',bNoHit:'No posts found.',
+  bSecret:'Private post',bSecretHint:'Only you and the training coordinator can see it.',bTitlePh:'Sum it up in one line',bSave:'Post',bEditSave:'Save changes',bCancel:'Cancel',
+  bList:'Back to list',bEdit:'Edit',bDel:'Delete',bDelQ:'Delete this post? It cannot be restored.',bLeaveQ:'What you wrote will be lost. Leave anyway?',
+  bAnswer:'Answer from the training coordinator',bWaiting:'The training coordinator is looking into it. The answer will appear on this post.',bAnsWrite:'Write an answer',bAnsSave:'Post answer',bAnsUpd:'Update answer',
+  bAnsPh:'The author will see this answer on the board.',bGuest:'Sent without signing in',bEdited:'edited',bLockedEdit:'Posts with an answer cannot be edited. Please ask follow-up questions in a new post.',
+  bNeedLogin:'Sign in to read board posts.',bLogin:'Sign in',gLogin:'Sign in to see your past questions and answers on the question board.',bPrev:'Previous',bNext:'Next',
+  bReplyMail:'Reply email',bAdminInfo:'Visible to admins only',
+  e_title_length:'Title must be 2 to 100 characters.',e_secret:'This post is private.',e_not_found:'The post does not exist or was deleted.',e_answered:'Posts with an answer cannot be edited.',e_answer_length:'The answer is too long.',e_load:'Could not load the list. Please try again later.'},
+'zh-CN':{bSecretTag:'私密',bT:'咨询留言板',bP:'留下您的问题，培训负责人会在此回复。私密帖只有您和培训负责人可以查看。',
+  bWrite:'发帖',bSearch:'按标题或内容搜索',bAllCat:'全部分类',bMine:'只看我的',bNo:'编号',bTitle:'标题',bAuthor:'作者',bStatus:'状态',bDate:'发布日期',
+  sOpen:'待回复',sDone:'已回复',bLocked:'私密帖',bEmpty:'还没有帖子，来提第一个问题吧。',bNoHit:'没有找到帖子。',
+  bSecret:'设为私密帖',bSecretHint:'只有您和培训负责人可以查看。',bTitlePh:'用一句话概括',bSave:'发布',bEditSave:'保存修改',bCancel:'取消',
+  bList:'返回列表',bEdit:'修改',bDel:'删除',bDelQ:'确定删除此帖？删除后无法恢复。',bLeaveQ:'正在写的内容会丢失，确定离开吗？',
+  bAnswer:'培训负责人回复',bWaiting:'培训负责人正在确认，回复后会显示在此帖中。',bAnsWrite:'写回复',bAnsSave:'发布回复',bAnsUpd:'修改回复',
+  bAnsPh:'作者会在留言板上看到此回复。',bGuest:'未登录发送的咨询',bEdited:'已修改',bLockedEdit:'已回复的帖子不能修改。如有其他问题，请另发新帖。',
+  bNeedLogin:'登录后才能查看留言板。',bLogin:'登录',gLogin:'登录后可在咨询留言板查看以往的咨询和回复。',bPrev:'上一页',bNext:'下一页',
+  bReplyMail:'回复邮箱',bAdminInfo:'仅管理员可见',
+  e_title_length:'标题请填写2到100个字。',e_secret:'这是私密帖，无法查看。',e_not_found:'帖子不存在或已删除。',e_answered:'已回复的帖子不能修改。',e_answer_length:'回复太长。',e_load:'列表加载失败，请稍后重试。'},
+'zh-TW':{bSecretTag:'私密',bT:'諮詢留言板',bP:'留下您的問題，教育負責人會在此回覆。私密文章只有您和教育負責人可以查看。',
+  bWrite:'發文',bSearch:'依標題或內容搜尋',bAllCat:'全部分類',bMine:'只看我的',bNo:'編號',bTitle:'標題',bAuthor:'作者',bStatus:'狀態',bDate:'發布日期',
+  sOpen:'待回覆',sDone:'已回覆',bLocked:'私密文章',bEmpty:'還沒有文章，來提第一個問題吧。',bNoHit:'找不到文章。',
+  bSecret:'設為私密文章',bSecretHint:'只有您和教育負責人可以查看。',bTitlePh:'用一句話概括',bSave:'發布',bEditSave:'儲存修改',bCancel:'取消',
+  bList:'返回列表',bEdit:'修改',bDel:'刪除',bDelQ:'確定刪除此文章？刪除後無法復原。',bLeaveQ:'正在寫的內容會遺失，確定離開嗎？',
+  bAnswer:'教育負責人回覆',bWaiting:'教育負責人正在確認，回覆後會顯示在此文章中。',bAnsWrite:'寫回覆',bAnsSave:'發布回覆',bAnsUpd:'修改回覆',
+  bAnsPh:'作者會在留言板上看到此回覆。',bGuest:'未登入送出的諮詢',bEdited:'已修改',bLockedEdit:'已回覆的文章不能修改。如有其他問題，請另發新文章。',
+  bNeedLogin:'登入後才能查看留言板。',bLogin:'登入',gLogin:'登入後可在諮詢留言板查看以往的諮詢和回覆。',bPrev:'上一頁',bNext:'下一頁',
+  bReplyMail:'回覆信箱',bAdminInfo:'僅管理員可見',
+  e_title_length:'標題請填寫2到100個字。',e_secret:'這是私密文章，無法查看。',e_not_found:'文章不存在或已刪除。',e_answered:'已回覆的文章不能修改。',e_answer_length:'回覆太長。',e_load:'列表載入失敗，請稍後再試。'},
+ja:{bSecretTag:'非公開',bT:'お問い合わせ掲示板',bP:'質問を投稿すると、教育担当者がこの掲示板で回答します。非公開の投稿はあなたと教育担当者だけが見られます。',
+  bWrite:'投稿する',bSearch:'タイトルや本文で検索',bAllCat:'すべての分類',bMine:'自分の投稿のみ',bNo:'番号',bTitle:'タイトル',bAuthor:'投稿者',bStatus:'状態',bDate:'投稿日',
+  sOpen:'回答待ち',sDone:'回答済み',bLocked:'非公開の投稿です',bEmpty:'まだ投稿がありません。最初の質問をどうぞ。',bNoHit:'投稿が見つかりません。',
+  bSecret:'非公開で投稿',bSecretHint:'あなたと教育担当者だけが見られます。',bTitlePh:'一行で要約してください',bSave:'投稿',bEditSave:'修正を保存',bCancel:'キャンセル',
+  bList:'一覧へ',bEdit:'修正',bDel:'削除',bDelQ:'この投稿を削除しますか？削除すると元に戻せません。',bLeaveQ:'書きかけの内容が消えます。移動しますか？',
+  bAnswer:'教育担当者からの回答',bWaiting:'教育担当者が確認しています。回答はこの投稿に表示されます。',bAnsWrite:'回答を書く',bAnsSave:'回答を投稿',bAnsUpd:'回答を修正',
+  bAnsPh:'投稿者はこの回答を掲示板で見られます。',bGuest:'ログインせずに送られた問い合わせ',bEdited:'修正済み',bLockedEdit:'回答済みの投稿は修正できません。追加の質問は新しい投稿でお願いします。',
+  bNeedLogin:'掲示板の投稿はログインすると見られます。',bLogin:'ログイン',gLogin:'ログインすると、お問い合わせ掲示板で過去の質問と回答を確認できます。',bPrev:'前へ',bNext:'次へ',
+  bReplyMail:'返信先メール',bAdminInfo:'管理者のみ表示',
+  e_title_length:'タイトルは2〜100文字で入力してください。',e_secret:'非公開の投稿のため見られません。',e_not_found:'投稿が存在しないか、削除されました。',e_answered:'回答済みの投稿は修正できません。',e_answer_length:'回答が長すぎます。',e_load:'一覧を読み込めませんでした。しばらくしてから再度お試しください。'},
+vi:{bSecretTag:'Riêng tư',bT:'Bảng hỏi đáp',bP:'Hãy đăng câu hỏi, người phụ trách đào tạo sẽ trả lời ngay trên bảng này. Bài riêng tư chỉ bạn và người phụ trách xem được.',
+  bWrite:'Viết bài',bSearch:'Tìm theo tiêu đề hoặc nội dung',bAllCat:'Tất cả phân loại',bMine:'Chỉ bài của tôi',bNo:'Số',bTitle:'Tiêu đề',bAuthor:'Người viết',bStatus:'Trạng thái',bDate:'Ngày đăng',
+  sOpen:'Chờ trả lời',sDone:'Đã trả lời',bLocked:'Bài riêng tư',bEmpty:'Chưa có bài nào. Hãy đặt câu hỏi đầu tiên.',bNoHit:'Không tìm thấy bài.',
+  bSecret:'Đăng riêng tư',bSecretHint:'Chỉ bạn và người phụ trách đào tạo xem được.',bTitlePh:'Tóm tắt trong một dòng',bSave:'Đăng',bEditSave:'Lưu thay đổi',bCancel:'Hủy',
+  bList:'Về danh sách',bEdit:'Sửa',bDel:'Xóa',bDelQ:'Xóa bài này? Bài đã xóa không thể khôi phục.',bLeaveQ:'Nội dung đang viết sẽ mất. Vẫn rời đi?',
+  bAnswer:'Trả lời của người phụ trách đào tạo',bWaiting:'Người phụ trách đào tạo đang xem. Câu trả lời sẽ hiện trong bài này.',bAnsWrite:'Viết câu trả lời',bAnsSave:'Đăng câu trả lời',bAnsUpd:'Sửa câu trả lời',
+  bAnsPh:'Người viết sẽ thấy câu trả lời này trên bảng.',bGuest:'Gửi khi chưa đăng nhập',bEdited:'đã sửa',bLockedEdit:'Bài đã có câu trả lời thì không sửa được. Câu hỏi thêm hãy đăng bài mới.',
+  bNeedLogin:'Hãy đăng nhập để xem bài trên bảng.',bLogin:'Đăng nhập',gLogin:'Đăng nhập để xem các câu hỏi và câu trả lời trước đây trên bảng hỏi đáp.',bPrev:'Trước',bNext:'Sau',
+  bReplyMail:'Email nhận trả lời',bAdminInfo:'Chỉ quản trị viên thấy',
+  e_title_length:'Tiêu đề phải từ 2 đến 100 ký tự.',e_secret:'Đây là bài riêng tư.',e_not_found:'Bài không tồn tại hoặc đã bị xóa.',e_answered:'Bài đã có câu trả lời thì không sửa được.',e_answer_length:'Câu trả lời quá dài.',e_load:'Không tải được danh sách. Vui lòng thử lại sau.'}
+};
+for(var _l in HB_I18N){if(HP_I18N[_l])for(var _k in HB_I18N[_l])HP_I18N[_l][_k]=HB_I18N[_l][_k];}
+
+var HB={view:'list',id:0,page:1,q:'',cat:'',mine:0,list:null,post:null,err:'',dirty:false};
+function hbUser(){return (typeof EDU!=='undefined'&&EDU.user)?EDU.user:null;}
+function hbEl(){return document.getElementById('hpForm');}
+function hbDate(s,full){
+  if(!s)return '';var d=new Date(String(s).replace(' ','T')+'Z');if(isNaN(d))return s;
+  var p=function(n){return (n<10?'0':'')+n;},day=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()),hm=p(d.getHours())+':'+p(d.getMinutes());
+  if(full)return day+' '+hm;
+  var t=new Date();return (t.getFullYear()===d.getFullYear()&&t.getMonth()===d.getMonth()&&t.getDate()===d.getDate())?hm:day;
+}
+function hbEq(v){for(var i=0;i<HP_EQ.length;i++)if(HP_EQ[i][0]===v)return HP_EQ[i][1];return '';}
+function hbBadge(st){return '<span class="hb-st '+(st==='done'?'ok':'wait')+'">'+hpEsc(hpx(st==='done'?'sDone':'sOpen'))+'</span>';}
+var HB_LOCK='<svg class="hb-lock" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+function hbErrText(e){return hpx('e_'+(e&&e.code))||hpx('e_net');}
+
+function hbRoute(){
+  var h=location.hash,m=h.match(/^#board\/(\d+)(\/edit)?$/);
+  if(m){HB.id=+m[1];HB.view=m[2]?'edit':'post';}
+  else if(h==='#board/new')HB.view='new';
+  else HB.view='list';
+}
+function hbGo(h){if(HB.dirty&&!confirm(hpx('bLeaveQ')))return;HB.dirty=false;if(location.hash===h){hbRoute();hbRender();}else location.hash=h;}
+window.addEventListener('hashchange',function(){
+  if(!/^#board/.test(location.hash))return;
+  if(HB.dirty&&!confirm(hpx('bLeaveQ'))){history.replaceState(null,'',HB.view==='new'?'#board/new':'#board/'+HB.id+'/edit');return;}
+  HB.dirty=false;hbRoute();hbRender();
+  var s=document.getElementById('ask');if(s)s.scrollIntoView({block:'start'});
+});
+window.addEventListener('beforeunload',function(e){if(HB.dirty){e.preventDefault();e.returnValue='';}});
+function hbLogin(){
+  try{sessionStorage.setItem('hb_hash',location.hash||'#board');}catch(e){}
+  if(typeof EDU_NEXT!=='undefined')EDU_NEXT='help.html';
+  eduOpenLogin(null,hpx('bNeedLogin'),'info');
+}
+
+/* 문의 칸 그리기: 로그인 → 게시판, 로그인 안 함 → 문의 양식 */
+function hbRender(){
+  var box=hbEl();if(!box)return;
+  var u=hbUser(),t=document.getElementById('hpAskT'),p=document.getElementById('hpAskP'),mn=document.querySelector('.hp-main');
+  if(mn)mn.classList.toggle('hb-on',!!u);
+  if(!u){
+    if(t)t.textContent=hpx('askT');if(p)p.textContent=hpx('askP');
+    var need=/^#board/.test(location.hash)&&!HP.sent;
+    box.innerHTML=(need?'<div class="hb-need"><span>'+hpEsc(hpx('bNeedLogin'))+'</span><button class="e-btn sm pri" onclick="hbLogin()">'+hpEsc(hpx('bLogin'))+'</button></div>':'')
+      +hpFormHtml()+(HP.sent?'':'<p class="hb-glogin">'+hpEsc(hpx('gLogin'))+' <button class="e-link" onclick="hbLogin()">'+hpEsc(hpx('bLogin'))+'</button></p>');
+    return;
+  }
+  if(t)t.textContent=hpx('bT');if(p)p.textContent=hpx('bP');
+  if(HB.view==='list')return hbList();
+  if(HB.view==='new')return hbForm(null);
+  return hbOpen(HB.id,HB.view==='edit');
+}
+
+function hbList(){
+  var box=hbEl();
+  var qs='?page='+HB.page+(HB.q?'&q='+encodeURIComponent(HB.q):'')+(HB.cat?'&cat='+HB.cat:'')+(HB.mine?'&mine=1':'');
+  if(!HB.list)box.innerHTML=hbListHtml(null);
+  eduApi('/api/board'+qs).then(function(d){HB.list=d;HB.err='';box.innerHTML=hbListHtml(d);},
+    function(e){HB.err=(e&&e.code&&hpx('e_'+e.code))||hpx('e_load');box.innerHTML=hbListHtml(HB.list);});
+}
+function hbListHtml(d){
+  var cats='<option value="">'+hpEsc(hpx('bAllCat'))+'</option>'+['signup','schedule','exam','material','etc'].map(function(c){return '<option value="'+c+'"'+(HB.cat===c?' selected':'')+'>'+hpEsc(hpx('c_'+c))+'</option>';}).join('');
+  var bar='<div class="hb-bar"><form class="hb-q" onsubmit="event.preventDefault();HB.q=this.q.value.trim();HB.page=1;hbList();">'
+      +'<input class="e-in" name="q" type="search" placeholder="'+hpEsc(hpx('bSearch'))+'" value="'+hpEsc(HB.q)+'" maxlength="50"></form>'
+      +'<select class="e-in hb-cat" aria-label="'+hpEsc(hpx('cat'))+'" onchange="HB.cat=this.value;HB.page=1;hbList();">'+cats+'</select>'
+      +'<label class="hb-mine"><input type="checkbox"'+(HB.mine?' checked':'')+' onchange="HB.mine=this.checked?1:0;HB.page=1;hbList();"> '+hpEsc(hpx('bMine'))+'</label>'
+      +'<button class="e-btn pri" onclick="hbGo(\'#board/new\')">'+hpEsc(hpx('bWrite'))+'</button></div>';
+  if(HB.err)bar+='<div class="e-msg err">'+hpEsc(HB.err)+'</div>';
+  if(!d)return bar+'<div class="hb-load"><img src="Images/spinner.svg" width="36" height="36" alt=""></div>';
+  if(!d.items.length)return bar+'<div class="hb-empty">'+hpEsc(hpx(HB.q||HB.cat||HB.mine?'bNoHit':'bEmpty'))+'</div>';
+  var rows=d.items.map(function(i){
+    var title=i.locked?'<span class="hb-locked">'+HB_LOCK+hpEsc(hpx('bLocked'))+'</span>'
+      :(i.secret?HB_LOCK:'')+'<span class="hb-tt">'+hpEsc(i.title)+'</span>'+(i.guest?' <span class="hb-tag">'+hpEsc(hpx('bGuest'))+'</span>':'');
+    var open=i.locked?'':' onclick="hbGo(\'#board/'+i.id+'\')" onkeydown="if(event.key===\'Enter\')hbGo(\'#board/'+i.id+'\')" tabindex="0" role="link"';
+    return '<li class="hb-row'+(i.locked?' locked':'')+(i.mine?' mine':'')+'"'+open+'>'
+      +'<span class="hb-no">'+i.id+'</span>'
+      +'<span class="hb-main"><span class="hb-cat-l">'+hpEsc(hpx('c_'+i.category))+(i.equip?', '+hpEsc(hbEq(i.equip)):'')+'</span><span class="hb-title">'+title+'</span></span>'
+      +'<span class="hb-au">'+hpEsc(i.author)+'</span><span class="hb-dt">'+hpEsc(hbDate(i.created_at))+'</span>'+hbBadge(i.status)+'</li>';
+  }).join('');
+  var pages=Math.max(1,Math.ceil(d.total/d.size)),pg='';
+  if(pages>1){
+    pg='<nav class="hb-pg"><button class="e-btn sm" '+(d.page<=1?'disabled':'onclick="HB.page--;hbList()"')+'>'+hpEsc(hpx('bPrev'))+'</button>';
+    var a=Math.max(1,d.page-2),b=Math.min(pages,a+4);
+    for(var n=a;n<=b;n++)pg+='<button class="e-btn sm'+(n===d.page?' cur':'')+'" '+(n===d.page?'aria-current="page"':'onclick="HB.page='+n+';hbList()"')+'>'+n+'</button>';
+    pg+='<button class="e-btn sm" '+(d.page>=pages?'disabled':'onclick="HB.page++;hbList()"')+'>'+hpEsc(hpx('bNext'))+'</button></nav>';
+  }
+  return bar+'<div class="hb-head" aria-hidden="true"><span>'+hpEsc(hpx('bNo'))+'</span><span>'+hpEsc(hpx('bTitle'))+'</span><span>'+hpEsc(hpx('bAuthor'))+'</span><span>'+hpEsc(hpx('bDate'))+'</span><span>'+hpEsc(hpx('bStatus'))+'</span></div>'
+    +'<ul class="hb-list">'+rows+'</ul>'+pg;
+}
+
+function hbOpen(id,edit){
+  var box=hbEl();
+  box.innerHTML='<div class="hb-load"><img src="Images/spinner.svg" width="36" height="36" alt=""></div>';
+  eduApi('/api/board/'+id).then(function(p){HB.post=p;if(edit&&p.can_edit)hbForm(p);else box.innerHTML=hbPostHtml(p);},
+    function(e){box.innerHTML='<div class="e-msg err">'+hpEsc(hbErrText(e))+'</div><button class="e-btn" onclick="hbGo(\'#board\')">'+hpEsc(hpx('bList'))+'</button>';});
+}
+function hbPostHtml(p){
+  var u=hbUser(),admin=!!(u&&u.admin);
+  var meta='<div class="hb-meta">'+hbBadge(p.status)+'<span>'+hpEsc(hpx('c_'+p.category))+(p.equip?', '+hpEsc(hbEq(p.equip)):'')+'</span>'
+    +'<span>'+hpEsc(p.author)+(admin&&p.org?' ('+hpEsc(p.org)+')':'')+'</span><time>'+hpEsc(hbDate(p.created_at,true))+'</time>'
+    +(p.updated_at?'<span class="hb-ed">'+hpEsc(hpx('bEdited'))+'</span>':'')+(p.secret?'<span class="hb-sec">'+HB_LOCK+hpEsc(hpx('bSecretTag'))+'</span>':'')+'</div>';
+  var acts='<div class="hb-acts"><button class="e-btn" onclick="hbGo(\'#board\')">'+hpEsc(hpx('bList'))+'</button><span class="sp"></span>'
+    +(p.can_edit?'<button class="e-btn" onclick="hbGo(\'#board/'+p.id+'/edit\')">'+hpEsc(hpx('bEdit'))+'</button>':'')
+    +(p.can_delete?'<button class="e-btn hb-danger" onclick="hbDel('+p.id+')">'+hpEsc(hpx('bDel'))+'</button>':'')+'</div>';
+  var ans=p.answer?'<section class="hb-ans"><h4>'+hpEsc(hpx('bAnswer'))+'<time>'+hpEsc(hbDate(p.answered_at,true))+'</time></h4><div class="hb-body">'+hpEsc(p.answer)+'</div></section>'
+    :'<div class="hb-wait">'+hpEsc(hpx('bWaiting'))+'</div>';
+  var note=(p.mine&&p.answer)?'<p class="hb-note">'+hpEsc(hpx('bLockedEdit'))+'</p>':'';
+  var adm='';
+  if(admin){
+    adm='<section class="hb-adm"><div class="hb-adm-info"><b>'+hpEsc(hpx('bAdminInfo'))+'</b> '+hpEsc(hpx('bReplyMail'))+': '+hpEsc(p.email||'-')+(p.lang?', '+hpEsc(p.lang):'')+'</div>'
+      +'<label for="hb_ans">'+hpEsc(hpx('bAnsWrite'))+'</label><div id="hbAnsMsg"></div>'
+      +'<textarea class="e-in hp-ta" id="hb_ans" maxlength="5000" placeholder="'+hpEsc(hpx('bAnsPh'))+'">'+hpEsc(p.answer||'')+'</textarea>'
+      +'<div class="hb-acts"><span class="sp"></span><button class="e-btn pri" id="hbAnsGo" onclick="hbAnswer('+p.id+',this)">'+hpEsc(hpx(p.answer?'bAnsUpd':'bAnsSave'))+'</button></div></section>';
+  }
+  return '<article class="hb-post"><h3 class="hb-h">'+hpEsc(p.title)+'</h3>'+meta+'<div class="hb-body">'+hpEsc(p.message)+'</div></article>'+ans+note+adm+acts;
+}
+function hbDel(id){
+  if(!confirm(hpx('bDelQ')))return;
+  eduApi('/api/board/'+id+'/delete',{}).then(function(){HB.list=null;hbGo('#board');},function(e){alert(hbErrText(e));});
+}
+function hbAnswer(id,btn){
+  var a=document.getElementById('hb_ans'),m=document.getElementById('hbAnsMsg');
+  if(!a.value.trim()){a.focus();return;}
+  btn.disabled=true;
+  eduApi('/api/admin/board/'+id+'/answer',{answer:a.value}).then(function(){hbOpen(id,false);},function(e){btn.disabled=false;m.innerHTML='<div class="e-msg err">'+hpEsc(hbErrText(e))+'</div>';});
+}
+
+function hbForm(p){
+  var box=hbEl(),edit=!!p;
+  var cats=['signup','schedule','exam','material','etc'].map(function(c){return '<option value="'+c+'"'+(p&&p.category===c?' selected':'')+'>'+hpEsc(hpx('c_'+c))+'</option>';}).join('');
+  var eqs='<option value="">'+hpEsc(hpx('equipNone'))+'</option>'+HP_EQ.map(function(e){return '<option value="'+e[0]+'"'+(p&&p.equip===e[0]?' selected':'')+'>'+e[1]+'</option>';}).join('');
+  box.innerHTML='<div class="hb-form" oninput="HB.dirty=true" onchange="HB.dirty=true"><div id="hbMsg"></div>'
+    +'<div class="hp-row2"><div class="e-field"><label for="hb_cat">'+hpEsc(hpx('cat'))+'</label><select class="e-in" id="hb_cat">'+cats+'</select></div>'
+    +'<div class="e-field"><label for="hb_eq">'+hpEsc(hpx('equip'))+'</label><select class="e-in" id="hb_eq">'+eqs+'</select></div></div>'
+    +'<div class="e-field"><label for="hb_title">'+hpEsc(hpx('bTitle'))+' *</label><input class="e-in" id="hb_title" maxlength="100" placeholder="'+hpEsc(hpx('bTitlePh'))+'" value="'+hpEsc(p?p.title:'')+'"></div>'
+    +'<div class="e-field"><label for="hb_msg">'+hpEsc(hpx('msg'))+' *</label><textarea class="e-in hp-ta hb-ta" id="hb_msg" maxlength="3000" placeholder="'+hpEsc(hpx('msgPh'))+'">'+hpEsc(p?p.message:'')+'</textarea></div>'
+    +'<label class="hb-secret"><input type="checkbox" id="hb_secret"'+(p&&p.secret?' checked':'')+'> '+HB_LOCK+'<b>'+hpEsc(hpx('bSecret'))+'</b><span>'+hpEsc(hpx('bSecretHint'))+'</span></label>'
+    +'<div class="hb-acts"><span class="sp"></span><button class="e-btn" onclick="hbGo(\''+(edit?'#board/'+p.id:'#board')+'\')">'+hpEsc(hpx('bCancel'))+'</button>'
+    +'<button class="e-btn pri" id="hbSave" onclick="hbSave('+(edit?p.id:0)+',this)">'+hpEsc(hpx(edit?'bEditSave':'bSave'))+'</button></div></div>';
+  var f=document.getElementById(edit?'hb_msg':'hb_title');if(f)f.focus();
+}
+function hbSave(id,btn){
+  var b={category:hpV('hb_cat'),equip:hpV('hb_eq'),title:hpV('hb_title').trim(),message:hpV('hb_msg').trim(),secret:!!document.getElementById('hb_secret').checked,lang:(typeof getLang==='function')?getLang():'ko'};
+  var m=document.getElementById('hbMsg');function show(t){m.innerHTML='<div class="e-msg err">'+hpEsc(t)+'</div>';}
+  if(b.title.length<2)return show(hpx('e_title_length'));
+  if(b.message.length<5)return show(hpx('e_message_length'));
+  btn.disabled=true;
+  eduApi(id?'/api/board/'+id+'/edit':'/api/board',b).then(function(r){HB.dirty=false;HB.list=null;hbGo('#board/'+(id||r.id));},
+    function(e){btn.disabled=false;show(hbErrText(e));});
+}
+
+/* 로그인 하러 갔다가 돌아오면 보던 글로 */
+(function(){try{var h=sessionStorage.getItem('hb_hash');if(h){sessionStorage.removeItem('hb_hash');if(!location.hash)history.replaceState(null,'',location.pathname+h);}}catch(e){}})();
+hbRoute();

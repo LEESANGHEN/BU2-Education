@@ -76,9 +76,10 @@ function amInqRow(q){
   return '<article class="a-q'+(done?' done':'')+'"><div class="a-q-hd"><div><span class="e-badge '+(done?'ok':'warn')+'">'+(done?'답변 완료':'답변 대기')+'</span> '
       +'<span class="e-badge">'+eesc(AM_CAT[q.category]||q.category)+'</span>'+(q.equip?' <span class="e-badge">iSIS-'+eesc(q.equip.toUpperCase())+'</span>':'')+'</div>'
       +'<time>'+eesc(amKst(q.created_at))+' KST</time></div>'
+    +(q.title&&q.user_id?'<div class="a-q-tt">'+(q.secret?'[비밀글] ':'')+eesc(q.title)+'</div>':'')
     +'<div class="a-q-who"><b>'+eesc(q.name)+'</b> <span>'+eesc(q.email)+(q.org?' · '+eesc(q.org):'')+(q.lang?' · '+eesc(q.lang):'')+'</span></div>'
     +'<p class="a-q-msg">'+eesc(q.message)+'</p>'
-    +'<div class="a-acts" style="justify-content:flex-start"><a class="e-btn sm pri" href="'+mail+'">메일로 답장</a>'
+    +'<div class="a-acts" style="justify-content:flex-start">'+(q.user_id?'<a class="e-btn sm pri" href="help.html#board/'+q.id+'">게시판에서 '+(q.answer?'답변 보기':'답변하기')+'</a>':'<a class="e-btn sm pri" href="'+mail+'">메일로 답장</a>')
       +(done?'<button class="e-btn sm" onclick="amInqSet('+q.id+',\'open\')">다시 열기</button>':'<button class="e-btn sm" onclick="amInqSet('+q.id+',\'done\')">답변 완료로 표시</button>')
       +(done&&q.done_by?'<span class="a-q-by">'+eesc(q.done_by)+' · '+eesc(amKst(q.done_at))+'</span>':'')+'</div></article>';
 }
