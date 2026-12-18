@@ -24,7 +24,8 @@ ko:{
   e_staff_only:'이메일 인증을 마친 인텍플러스 계정만 들어올 수 있습니다.',e_id_not_found:'없는 아이디입니다.',e_net:'연결에 실패했습니다. 잠시 뒤 다시 시도해 주세요.',
   needLogin:'로그인이 필요한 화면입니다.',chpwTitle:'새 비밀번호 정하기',chpwSub:'관리자가 발급한 임시 비밀번호로 로그인했습니다. 계속하려면 새 비밀번호를 정해 주세요.',
   curPw:'현재(임시) 비밀번호',newPw:'새 비밀번호',save:'저장',close:'닫기',forgot:'교육생은 교육 담당자에게 비밀번호 초기화를 요청해 주세요.',
-  idOrEmail:'아이디 또는 이메일',idHint:'직원은 교육센터 아이디나 회사 메일, 교육생은 가입한 이메일',show:'보기',hide:'숨기기',forgotQ:'비밀번호를 잊었나요?',forgotNeedId:'아이디 또는 이메일을 먼저 입력해 주세요.',resetSent:'{email} 로 비밀번호 재설정 메일을 보냈습니다. 메일의 링크로 새 비밀번호를 정하세요.',modeStaff:'인텍플러스 직원 계정을 만듭니다. 회사 메일로 인증 메일이 갑니다.',modeExt:'교육생 가입 신청입니다. 교육 담당자가 확인한 뒤 승인합니다.'},
+  idOrEmail:'아이디 또는 이메일',idHint:'직원은 교육센터 아이디나 회사 메일, 교육생은 가입한 이메일',show:'보기',hide:'숨기기',forgotQ:'비밀번호를 잊었나요?',forgotNeedId:'아이디 또는 이메일을 먼저 입력해 주세요.',resetSent:'{email} 로 비밀번호 재설정 메일을 보냈습니다. 메일의 링크로 새 비밀번호를 정하세요.',modeStaff:'인텍플러스 직원 계정을 만듭니다. 회사 메일로 인증 메일이 갑니다.',modeExt:'교육생 가입 신청입니다. 교육 담당자가 확인한 뒤 승인합니다.',
+  msContinue:'Microsoft로 계속',msBtn:'인텍플러스 직원: Microsoft 계정으로 로그인',or:'또는',msHint:'회사 Microsoft 계정으로 로그인합니다. 비밀번호는 Microsoft 화면에서 입력합니다.',modeStaffMs:'직원은 가입하지 않아도 됩니다. 회사 Microsoft 계정으로 바로 로그인하세요.',e_ms_cancelled:'Microsoft 로그인을 취소했습니다.',e_ms_expired:'로그인 시간이 지났습니다. 다시 시도해 주세요.',e_ms_failed:'Microsoft 로그인에 실패했습니다. 잠시 뒤 다시 시도해 주세요.',e_email_conflict:'이 회사 메일로 교육생 가입 신청이 되어 있습니다. 교육 담당자에게 문의해 주세요.'},
 en:{
   staffSuSub:'A verification email goes to your company address (@intekplus.com). Click the link, then log in.',staffIdHint:'ID: 4-20 letters, numbers, or underscores',staffIdTaken:'This ID is already taken.',phone:'Phone',staffSuDone:'A verification email was sent to {email}. Click the link, then log in.',
   login:'Log in',logout:'Log out',signup:'Sign up',admin:'Admin console',approvals:'Approvals',roleAdmin:'Admin',roleStaff:'Staff',roleExt:'Trainee',
@@ -45,7 +46,8 @@ en:{
   e_staff_only:'Only verified INTEKPLUS accounts can enter.',e_id_not_found:'This ID does not exist.',e_net:'Connection failed. Please try again.',
   needLogin:'Please log in to continue.',chpwTitle:'Set a new password',chpwSub:'You logged in with a temporary password. Please set a new one to continue.',
   curPw:'Current (temporary) password',newPw:'New password',save:'Save',close:'Close',forgot:'Trainees: ask the training coordinator to reset your password.',
-  idOrEmail:'ID or email',idHint:'Staff: Training Center ID or company email. Trainees: the email you signed up with',show:'Show',hide:'Hide',forgotQ:'Forgot your password?',forgotNeedId:'Enter your ID or email first.',resetSent:'A password reset email was sent to {email}. Use the link to set a new password.',modeStaff:'Creating an INTEKPLUS staff account. A verification email goes to your company address.',modeExt:'Trainee access request. A training coordinator reviews and approves it.'},
+  idOrEmail:'ID or email',idHint:'Staff: Training Center ID or company email. Trainees: the email you signed up with',show:'Show',hide:'Hide',forgotQ:'Forgot your password?',forgotNeedId:'Enter your ID or email first.',resetSent:'A password reset email was sent to {email}. Use the link to set a new password.',modeStaff:'Creating an INTEKPLUS staff account. A verification email goes to your company address.',modeExt:'Trainee access request. A training coordinator reviews and approves it.',
+  msContinue:'Continue with Microsoft',msBtn:'INTEKPLUS staff: Sign in with Microsoft',or:'or',msHint:'You will sign in with your company Microsoft account and enter the password on the Microsoft page.',modeStaffMs:'Staff do not need to sign up. Sign in directly with your company Microsoft account.',e_ms_cancelled:'Microsoft sign-in was cancelled.',e_ms_expired:'The sign-in timed out. Please try again.',e_ms_failed:'Microsoft sign-in failed. Please try again later.',e_email_conflict:'A trainee request already uses this company email. Please contact the training coordinator.'},
 'zh-CN':{login:'登录',logout:'退出登录',signup:'注册',admin:'管理员页面',approvals:'注册审批',roleAdmin:'管理员',roleStaff:'员工',roleExt:'学员',
   loginTitle:'登录 BU2 培训中心',loginSub:'登录后可使用预学习、笔试评估和培训资料。',tabExt:'外部学员',tabStaff:'INTEKPLUS 员工',
   email:'邮箱',pw:'密码',pw2:'确认密码',name:'姓名',org:'所属公司',stay:'在此设备上保持登录',staffId:'账号',
@@ -64,7 +66,8 @@ en:{
   e_staff_only:'仅限已验证的 INTEKPLUS 账号。',e_id_not_found:'账号不存在。',e_net:'连接失败，请稍后再试。',
   needLogin:'请先登录。',chpwTitle:'设置新密码',chpwSub:'您使用了临时密码登录，请设置新密码。',
   curPw:'当前（临时）密码',newPw:'新密码',save:'保存',close:'关闭',forgot:'学员请联系培训负责人重置密码。',
-  idOrEmail:'账号或邮箱',idHint:'员工：培训中心账号或公司邮箱；学员：注册时的邮箱',show:'显示',hide:'隐藏',forgotQ:'忘记密码？',forgotNeedId:'请先输入账号或邮箱。',resetSent:'已向 {email} 发送密码重置邮件，请通过邮件中的链接设置新密码。',modeStaff:'正在创建 INTEKPLUS 员工账号，验证邮件将发送到公司邮箱。',modeExt:'学员注册申请，培训负责人审核后批准。'},
+  idOrEmail:'账号或邮箱',idHint:'员工：培训中心账号或公司邮箱；学员：注册时的邮箱',show:'显示',hide:'隐藏',forgotQ:'忘记密码？',forgotNeedId:'请先输入账号或邮箱。',resetSent:'已向 {email} 发送密码重置邮件，请通过邮件中的链接设置新密码。',modeStaff:'正在创建 INTEKPLUS 员工账号，验证邮件将发送到公司邮箱。',modeExt:'学员注册申请，培训负责人审核后批准。',
+  msContinue:'使用 Microsoft 继续',msBtn:'INTEKPLUS 员工：使用 Microsoft 账号登录',or:'或',msHint:'将使用公司 Microsoft 账号登录，密码在 Microsoft 页面输入。',modeStaffMs:'员工无需注册，请直接使用公司 Microsoft 账号登录。',e_ms_cancelled:'已取消 Microsoft 登录。',e_ms_expired:'登录已超时，请重试。',e_ms_failed:'Microsoft 登录失败，请稍后重试。',e_email_conflict:'此公司邮箱已用于学员注册申请，请联系培训负责人。'},
 'zh-TW':{login:'登入',logout:'登出',signup:'註冊',admin:'管理員頁面',approvals:'註冊審核',roleAdmin:'管理員',roleStaff:'員工',roleExt:'學員',
   loginTitle:'登入 BU2 培訓中心',loginSub:'登入後可使用事前學習、筆試評估與教育資料。',tabExt:'外部學員',tabStaff:'INTEKPLUS 員工',
   email:'電子郵件',pw:'密碼',pw2:'確認密碼',name:'姓名',org:'所屬公司',stay:'在此裝置保持登入',staffId:'帳號',
@@ -83,7 +86,8 @@ en:{
   e_staff_only:'僅限已驗證的 INTEKPLUS 帳號。',e_id_not_found:'帳號不存在。',e_net:'連線失敗，請稍後再試。',
   needLogin:'請先登入。',chpwTitle:'設定新密碼',chpwSub:'您使用臨時密碼登入，請設定新密碼。',
   curPw:'目前（臨時）密碼',newPw:'新密碼',save:'儲存',close:'關閉',forgot:'學員請聯絡教育負責人重設密碼。',
-  idOrEmail:'帳號或電子郵件',idHint:'員工：教育中心帳號或公司信箱；學員：註冊時的電子郵件',show:'顯示',hide:'隱藏',forgotQ:'忘記密碼？',forgotNeedId:'請先輸入帳號或電子郵件。',resetSent:'已寄送密碼重設信至 {email}，請透過信中的連結設定新密碼。',modeStaff:'正在建立 INTEKPLUS 員工帳號，驗證信會寄到公司信箱。',modeExt:'學員註冊申請，教育負責人審核後核准。'},
+  idOrEmail:'帳號或電子郵件',idHint:'員工：教育中心帳號或公司信箱；學員：註冊時的電子郵件',show:'顯示',hide:'隱藏',forgotQ:'忘記密碼？',forgotNeedId:'請先輸入帳號或電子郵件。',resetSent:'已寄送密碼重設信至 {email}，請透過信中的連結設定新密碼。',modeStaff:'正在建立 INTEKPLUS 員工帳號，驗證信會寄到公司信箱。',modeExt:'學員註冊申請，教育負責人審核後核准。',
+  msContinue:'使用 Microsoft 繼續',msBtn:'INTEKPLUS 員工：使用 Microsoft 帳號登入',or:'或',msHint:'將使用公司 Microsoft 帳號登入，密碼在 Microsoft 頁面輸入。',modeStaffMs:'員工不需註冊，請直接使用公司 Microsoft 帳號登入。',e_ms_cancelled:'已取消 Microsoft 登入。',e_ms_expired:'登入已逾時，請重試。',e_ms_failed:'Microsoft 登入失敗，請稍後重試。',e_email_conflict:'此公司信箱已用於學員註冊申請，請聯絡教育負責人。'},
 ja:{login:'ログイン',logout:'ログアウト',signup:'会員登録',admin:'管理者画面',approvals:'登録承認',roleAdmin:'管理者',roleStaff:'社員',roleExt:'受講者',
   loginTitle:'BU2 教育センターにログイン',loginSub:'ログインすると事前学習、筆記試験、教育資料を利用できます。',tabExt:'社外の受講者',tabStaff:'INTEKPLUS 社員',
   email:'メールアドレス',pw:'パスワード',pw2:'パスワード（確認）',name:'氏名',org:'所属（会社名）',stay:'この端末でログインを保持',staffId:'ID',
@@ -102,7 +106,8 @@ ja:{login:'ログイン',logout:'ログアウト',signup:'会員登録',admin:'�
   e_staff_only:'認証済みの INTEKPLUS アカウントのみ利用できます。',e_id_not_found:'存在しないIDです。',e_net:'接続に失敗しました。しばらくしてから再度お試しください。',
   needLogin:'ログインが必要です。',chpwTitle:'新しいパスワードの設定',chpwSub:'仮パスワードでログインしました。続けるには新しいパスワードを設定してください。',
   curPw:'現在（仮）のパスワード',newPw:'新しいパスワード',save:'保存',close:'閉じる',forgot:'受講者は教育担当者にパスワードのリセットを依頼してください。',
-  idOrEmail:'ID またはメールアドレス',idHint:'社員：教育センターの ID または会社のメール、受講者：登録したメールアドレス',show:'表示',hide:'隠す',forgotQ:'パスワードをお忘れですか？',forgotNeedId:'先に ID またはメールアドレスを入力してください。',resetSent:'{email} にパスワード再設定メールを送りました。メールのリンクから新しいパスワードを設定してください。',modeStaff:'INTEKPLUS 社員アカウントを作成します。会社のメールに確認メールが届きます。',modeExt:'受講者の登録申請です。教育担当者が確認して承認します。'},
+  idOrEmail:'ID またはメールアドレス',idHint:'社員：教育センターの ID または会社のメール、受講者：登録したメールアドレス',show:'表示',hide:'隠す',forgotQ:'パスワードをお忘れですか？',forgotNeedId:'先に ID またはメールアドレスを入力してください。',resetSent:'{email} にパスワード再設定メールを送りました。メールのリンクから新しいパスワードを設定してください。',modeStaff:'INTEKPLUS 社員アカウントを作成します。会社のメールに確認メールが届きます。',modeExt:'受講者の登録申請です。教育担当者が確認して承認します。',
+  msContinue:'Microsoft で続行',msBtn:'INTEKPLUS 社員：Microsoft アカウントでログイン',or:'または',msHint:'会社の Microsoft アカウントでログインします。パスワードは Microsoft の画面で入力します。',modeStaffMs:'社員は会員登録不要です。会社の Microsoft アカウントでそのままログインしてください。',e_ms_cancelled:'Microsoft ログインをキャンセルしました。',e_ms_expired:'ログインの時間が切れました。もう一度お試しください。',e_ms_failed:'Microsoft ログインに失敗しました。しばらくしてからお試しください。',e_email_conflict:'この会社のメールで受講者の登録申請があります。教育担当者にお問い合わせください。'},
 vi:{login:'Đăng nhập',logout:'Đăng xuất',signup:'Đăng ký',admin:'Trang quản trị',approvals:'Duyệt đăng ký',roleAdmin:'Quản trị',roleStaff:'Nhân viên',roleExt:'Học viên',
   loginTitle:'Đăng nhập Trung tâm đào tạo BU2',loginSub:'Đăng nhập để dùng học trước, thi viết và tài liệu đào tạo.',tabExt:'Học viên bên ngoài',tabStaff:'Nhân viên INTEKPLUS',
   email:'Email',pw:'Mật khẩu',pw2:'Xác nhận mật khẩu',name:'Họ tên',org:'Đơn vị (tên công ty)',stay:'Duy trì đăng nhập trên thiết bị này',staffId:'ID',
@@ -121,7 +126,8 @@ vi:{login:'Đăng nhập',logout:'Đăng xuất',signup:'Đăng ký',admin:'Tran
   e_staff_only:'Chỉ tài khoản INTEKPLUS đã xác minh mới được vào.',e_id_not_found:'ID không tồn tại.',e_net:'Kết nối thất bại. Vui lòng thử lại.',
   needLogin:'Vui lòng đăng nhập để tiếp tục.',chpwTitle:'Đặt mật khẩu mới',chpwSub:'Bạn đã đăng nhập bằng mật khẩu tạm. Vui lòng đặt mật khẩu mới để tiếp tục.',
   curPw:'Mật khẩu hiện tại (tạm)',newPw:'Mật khẩu mới',save:'Lưu',close:'Đóng',forgot:'Học viên: hãy nhờ người phụ trách đào tạo đặt lại mật khẩu.',
-  idOrEmail:'ID hoặc email',idHint:'Nhân viên: ID Trung tâm đào tạo hoặc email công ty. Học viên: email đã đăng ký',show:'Hiện',hide:'Ẩn',forgotQ:'Quên mật khẩu?',forgotNeedId:'Hãy nhập ID hoặc email trước.',resetSent:'Đã gửi email đặt lại mật khẩu tới {email}. Hãy dùng liên kết trong email để đặt mật khẩu mới.',modeStaff:'Đang tạo tài khoản nhân viên INTEKPLUS. Email xác minh sẽ được gửi tới địa chỉ công ty.',modeExt:'Yêu cầu đăng ký học viên. Người phụ trách đào tạo sẽ xem xét và phê duyệt.'}
+  idOrEmail:'ID hoặc email',idHint:'Nhân viên: ID Trung tâm đào tạo hoặc email công ty. Học viên: email đã đăng ký',show:'Hiện',hide:'Ẩn',forgotQ:'Quên mật khẩu?',forgotNeedId:'Hãy nhập ID hoặc email trước.',resetSent:'Đã gửi email đặt lại mật khẩu tới {email}. Hãy dùng liên kết trong email để đặt mật khẩu mới.',modeStaff:'Đang tạo tài khoản nhân viên INTEKPLUS. Email xác minh sẽ được gửi tới địa chỉ công ty.',modeExt:'Yêu cầu đăng ký học viên. Người phụ trách đào tạo sẽ xem xét và phê duyệt.',
+  msContinue:'Tiếp tục với Microsoft',msBtn:'Nhân viên INTEKPLUS: Đăng nhập bằng Microsoft',or:'hoặc',msHint:'Bạn sẽ đăng nhập bằng tài khoản Microsoft của công ty và nhập mật khẩu trên trang Microsoft.',modeStaffMs:'Nhân viên không cần đăng ký. Hãy đăng nhập trực tiếp bằng tài khoản Microsoft của công ty.',e_ms_cancelled:'Đã hủy đăng nhập Microsoft.',e_ms_expired:'Phiên đăng nhập đã hết hạn. Vui lòng thử lại.',e_ms_failed:'Đăng nhập Microsoft thất bại. Vui lòng thử lại sau.',e_email_conflict:'Email công ty này đã được dùng cho yêu cầu đăng ký học viên. Vui lòng liên hệ người phụ trách đào tạo.'}
 };
 function et(k){var l=(typeof getLang==='function')?getLang():'ko';var d=EDU_I18N[l]&&EDU_I18N[l][k];return d!==undefined?d:EDU_I18N.ko[k];}
 function eesc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -235,17 +241,43 @@ function eduLastId(){try{return localStorage.getItem('edu_last_id')||sessionStor
 function eduStayOn(){try{return !!localStorage.getItem('edu_last_id');}catch(e){return false;}}
 function eduSaveId(v,stay){try{sessionStorage.setItem('edu_last_id',v);if(stay)localStorage.setItem('edu_last_id',v);else localStorage.removeItem('edu_last_id');}catch(e){}}
 
+/* 직원 Microsoft 로그인이 서버에서 켜져 있는지(켜져 있으면 회사 메일은 Microsoft 로 보낸다) */
+var EDU_MS=false;
+var EDU_MS_READY=fetch('/api/auth/ms/enabled',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():{};}).then(function(d){EDU_MS=!!d.enabled;},function(){});
+function eduMsGo(hint){
+  var stay=!!(document.getElementById('el_stay')||{}).checked;
+  location.href='/api/auth/ms/start?next='+encodeURIComponent(EDU_NEXT||'')+'&stay='+(stay?1:0)+(hint?'&hint='+encodeURIComponent(hint):'');
+}
+/* 로그인 창: 회사 메일을 적으면 비밀번호 칸 대신 「Microsoft로 계속」 */
+document.addEventListener('keydown',function(ev){
+  if(ev.key==='Enter'&&ev.target&&ev.target.id==='el_id'&&EDU_MS&&eduIdKind(ev.target.value)==='staffMail')eduDoLogin(document.getElementById('el_go'));
+});
+function eduLoginMode(){
+  var ms=EDU_MS&&eduIdKind(eduV('el_id'))==='staffMail';
+  var pw=document.getElementById('el_pwf'),fg=document.getElementById('el_forgot'),b=document.getElementById('el_go'),h=document.getElementById('el_mshint');
+  if(pw)pw.hidden=ms; if(fg)fg.hidden=ms; if(h)h.hidden=!ms;
+  if(b)b.textContent=et(ms?'msContinue':'doLogin');
+}
+
 function eduOpenLogin(_tab,msg,msgKind){
   var last=eduLastId();
   eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+eesc(et('loginTitle'))+'</h2><p class="sub">'+eesc(et('loginSub'))+'</p>'
     +'<div id="eduMsgBox">'+eduMsg(msgKind||'err',msg)+'</div>'
-    +'<div class="e-field"><label for="el_id">'+eesc(et('idOrEmail'))+'</label><input class="e-in" id="el_id" autocomplete="username" autocapitalize="off" spellcheck="false" value="'+eesc(last)+'"><span class="hint">'+eesc(et('idHint'))+'</span></div>'
-    +'<div class="e-field"><label for="el_pw">'+eesc(et('pw'))+'</label>'+eduPwField('el_pw','current-password','eduDoLogin')+'</div>'
+    +'<div class="e-field"><label for="el_id">'+eesc(et('idOrEmail'))+'</label><input class="e-in" id="el_id" autocomplete="username" autocapitalize="off" spellcheck="false" value="'+eesc(last)+'" oninput="eduLoginMode()"><span class="hint">'+eesc(et('idHint'))+'</span></div>'
+    +'<p class="e-msg info" id="el_mshint" hidden>'+eesc(et('msHint'))+'</p>'
+    +'<div class="e-field" id="el_pwf"><label for="el_pw">'+eesc(et('pw'))+'</label>'+eduPwField('el_pw','current-password','eduDoLogin')+'</div>'
     +'<div class="e-row-between" style="margin:-4px 0 16px"><label class="e-check"><input type="checkbox" id="el_stay"'+(last&&eduStayOn()?' checked':'')+'> '+eesc(et('stay'))+'</label>'
-    +'<button class="e-link" onclick="eduForgot()">'+eesc(et('forgotQ'))+'</button></div>'
-    +'<button class="e-btn pri lg block" onclick="eduDoLogin(this)">'+eesc(et('doLogin'))+'</button>'
+    +'<button class="e-link" id="el_forgot" onclick="eduForgot()">'+eesc(et('forgotQ'))+'</button></div>'
+    +'<button class="e-btn pri lg block" id="el_go" onclick="eduDoLogin(this)">'+eesc(et('doLogin'))+'</button>'
+    +'<div id="el_msalt"></div>'
     +'<div class="e-modal-ft">'+eesc(et('noAcct'))+' <button class="e-link" onclick="eduOpenSignup()">'+eesc(et('toSignup'))+'</button></div></div>');
   if(last){var p=document.getElementById('el_pw');if(p)setTimeout(function(){p.focus();},40);}
+  EDU_MS_READY.then(function(){
+    var alt=document.getElementById('el_msalt');
+    if(alt&&EDU_MS)alt.innerHTML='<div class="e-or"><span>'+eesc(et('or'))+'</span></div>'
+      +'<button class="e-btn lg block e-ms" onclick="eduMsGo(\'\')"><svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>'+eesc(et('msBtn'))+'</button>';
+    eduLoginMode();
+  });
 }
 function eduShowMsg(kind,text){var b=document.getElementById('eduMsgBox');if(b)b.innerHTML=eduMsg(kind,text);}
 
@@ -257,6 +289,7 @@ function eduNeedFirebase(q){
 }
 function eduDoLogin(btn){
   var id=eduV('el_id').trim(),pw=eduV('el_pw'),stay=!!(document.getElementById('el_stay')||{}).checked,kind=eduIdKind(id);
+  if(kind==='staffMail'&&EDU_MS){eduSaveId(id,stay);eduMsGo(id);return;}
   if(!id||!pw){eduShowMsg('err',et('e_bad_credentials'));return;}
   if(kind==='ext'){
     eduBusy(btn,true);
@@ -312,25 +345,32 @@ function eduOpenSignup(msg,kind){
   eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+eesc(et('signupTitle'))+'</h2><p class="sub" id="eg_sub">'+eesc(et('signupSub'))+'</p>'
     +'<div id="eduMsgBox">'+eduMsg(kind||'err',msg)+'</div>'
     +'<div class="e-field"><label for="eg_email">'+eesc(et('email'))+' *</label><input class="e-in" id="eg_email" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" oninput="eduSuMode()"></div>'
-    +'<div class="e-field"><label for="eg_name">'+eesc(et('name'))+' *</label><input class="e-in" id="eg_name" autocomplete="name" maxlength="60"></div>'
+    +'<div class="e-field" id="eg_namef"><label for="eg_name">'+eesc(et('name'))+' *</label><input class="e-in" id="eg_name" autocomplete="name" maxlength="60"></div>'
     +'<div class="e-field" data-mode="ext"><label for="eg_org">'+eesc(et('org'))+' *</label><input class="e-in" id="eg_org" autocomplete="organization" maxlength="100"></div>'
     +'<div class="e-field" data-mode="staff" hidden><label for="eg_id">'+eesc(et('staffId'))+' *</label><input class="e-in" id="eg_id" maxlength="20" autocomplete="username" autocapitalize="off"><span class="hint">'+eesc(et('staffIdHint'))+'</span></div>'
     +'<div class="e-field" data-mode="staff" hidden><label for="eg_phone">'+eesc(et('phone'))+' *</label><input class="e-in" id="eg_phone" type="tel" autocomplete="tel"></div>'
-    +'<div class="e-field"><label for="eg_pw">'+eesc(et('pw'))+' *</label>'+eduPwField('eg_pw','new-password')+'<span class="hint">'+eesc(et('pwHint'))+'</span></div>'
-    +'<div class="e-field"><label for="eg_pw2">'+eesc(et('pw2'))+' *</label>'+eduPwField('eg_pw2','new-password','eduDoSignup')+'</div>'
-    +'<button class="e-btn pri lg block" onclick="eduDoSignup(this)">'+eesc(et('doSignup'))+'</button>'
+    +'<div class="e-field" data-pw><label for="eg_pw">'+eesc(et('pw'))+' *</label>'+eduPwField('eg_pw','new-password')+'<span class="hint">'+eesc(et('pwHint'))+'</span></div>'
+    +'<div class="e-field" data-pw><label for="eg_pw2">'+eesc(et('pw2'))+' *</label>'+eduPwField('eg_pw2','new-password','eduDoSignup')+'</div>'
+    +'<button class="e-btn pri lg block" id="eg_go" onclick="eduDoSignup(this)">'+eesc(et('doSignup'))+'</button>'
     +'<div class="e-modal-ft">'+eesc(et('haveAcct'))+' <button class="e-link" onclick="eduOpenLogin()">'+eesc(et('toLogin'))+'</button></div></div>');
 }
 function eduSuMode(){
-  var staff=eduIdKind(eduV('eg_email'))==='staffMail',v=eduV('eg_email').indexOf('@')>0;
-  document.querySelectorAll('#eduModal [data-mode]').forEach(function(f){f.hidden=(f.getAttribute('data-mode')==='staff')!==staff;});
-  var s=document.getElementById('eg_sub');if(s)s.textContent=v?et(staff?'modeStaff':'modeExt'):et('signupSub');
+  var staff=eduIdKind(eduV('eg_email'))==='staffMail',v=eduV('eg_email').indexOf('@')>0,ms=staff&&EDU_MS;
+  document.querySelectorAll('#eduModal [data-mode]').forEach(function(f){
+    var m=f.getAttribute('data-mode');
+    f.hidden=ms?(m!=='ms'):(m==='ms'?true:(m==='staff')!==staff);
+  });
+  document.querySelectorAll('#eduModal [data-pw]').forEach(function(f){f.hidden=ms;});
+  var n=document.getElementById('eg_namef');if(n)n.hidden=ms;
+  var b=document.getElementById('eg_go');if(b)b.textContent=et(ms?'msContinue':'doSignup');
+  var s=document.getElementById('eg_sub');if(s)s.textContent=v?et(ms?'modeStaffMs':staff?'modeStaff':'modeExt'):et('signupSub');
 }
 function eduOpenStaffSignup(msg,kind){eduOpenSignup(msg,kind);}
 
 function eduDoSignup(btn){
   var email=eduV('eg_email').trim(),pw=eduV('eg_pw');
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email))return eduShowMsg('err',et('e_email_invalid'));
+  if(eduIdKind(email)==='staffMail'&&EDU_MS){eduSaveId(email,false);return eduMsGo(email);}
   if(!eduV('eg_name').trim())return eduShowMsg('err',et('e_name_required'));
   if(eduIdKind(email)==='staffMail')return eduDoStaffSignup(btn);
   var b={name:eduV('eg_name').trim(),email:email,org:eduV('eg_org').trim(),password:pw};
@@ -425,9 +465,12 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   fbReady.then(function(){return EDU.refresh();}).then(function(){
     var lg=qs.get('login');
+    var mse=qs.get('ms_error');
     if(lg&&!EDU.ok()){
-      eduOpenLogin(null,EDU_NEXT?et('needLogin'):null,'info');
+      var mm=mse?(et('e_ms_'+mse)||eduErr(mse)):null;
+      eduOpenLogin(null,mm||(EDU_NEXT?et('needLogin'):null),mm?(mse==='cancelled'?'info':'err'):'info');
     }
+    qs.delete('ms_error');
     if(qs.get('signup')&&!EDU.ok())eduOpenSignup();
     if(qs.get('login')||qs.get('logout')||qs.get('signup')){
       qs.delete('logout');qs.delete('signup');

@@ -221,3 +221,79 @@ def test_no_teams_call_without_url_or_on_rejected_signup(client, monkeypatch):
     monkeypatch.setattr(main, "TEAMS_WEBHOOK", "https://hook.example/x")
     assert signup(client).status_code == 409  # 중복 가입은 알림 없음
     assert sent == []
+
+
+# ── 직원 Microsoft 로그인 ──
+import base64, urllib.parse
+def _idt(claims):
+    enc = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+    return enc({"alg": "none"}) + "." + enc(claims) + ".sig"
+
+@pytest.fixture()
+def ms(client, monkeypatch):
+    monkeypatch.setattr(main, "MS_TENANT", "tid-1"); monkeypatch.setattr(main, "MS_CLIENT_ID", "cid-1")
+    monkeypatch.setattr(main, "MS_CLIENT_SECRET", "sec"); main.MS_PENDING.clear()
+    monkeypatch.setattr(main, "PUBLIC_URL", "http://testserver")
+    box = {}
+    def fake_token(code, verifier):
+        box["verifier"] = verifier
+        return {"id_token": _idt(box["claims"])}
+    monkeypatch.setattr(main, "ms_token", fake_token)
+    return box
+
+def _ms_start(c, **q):
+    r = c.get("/api/auth/ms/start", params=q, follow_redirects=False)
+    assert r.status_code == 302
+    return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(r.headers["location"]).query))
+
+def test_ms_off_by_default(client):
+    assert client.get("/api/auth/ms/enabled").json() == {"enabled": False}
+    assert client.get("/api/auth/ms/start", follow_redirects=False).status_code == 404
+
+def test_ms_login_creates_staff_session(client, ms):
+    q = _ms_start(client, next="materials.html?x=1", hint="kim@intekplus.com")
+    assert q["code_challenge_method"] == "S256" and q["login_hint"] == "kim@intekplus.com"
+    ms["claims"] = {"aud": "cid-1", "tid": "tid-1", "nonce": q["nonce"], "exp": 9e9, "preferred_username": "Kim@IntekPlus.com", "name": "김"}
+    r = client.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/materials.html?x=1"
+    me = client.get("/api/me").json()["user"]
+    assert me["email"] == "kim@intekplus.com" and me["kind"] == "internal" and me["state"] == "ok"
+    # PKCE: 보낸 challenge 와 verifier 가 맞는다
+    assert base64.urlsafe_b64encode(hashlib.sha256(ms["verifier"].encode()).digest()).rstrip(b"=").decode() == q["code_challenge"]
+
+def test_ms_admin_flag(client, ms):
+    q = _ms_start(client)
+    ms["claims"] = {"aud": "cid-1", "tid": "tid-1", "nonce": q["nonce"], "exp": 9e9, "email": ADMIN}
+    client.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+    assert client.get("/api/me").json()["user"]["admin"] is True
+
+def test_ms_rejects_bad_tokens_and_state(client, ms):
+    q = _ms_start(client)
+    for bad in ({"aud": "other"}, {"tid": "other"}, {"nonce": "x"}, {"exp": 1}, {"preferred_username": "a@gmail.com"}):
+        c = {"aud": "cid-1", "tid": "tid-1", "nonce": q["nonce"], "exp": 9e9, "preferred_username": "kim@intekplus.com"}
+        c.update(bad); ms["claims"] = c
+        q = _ms_start(client) if bad is not None else q
+        c["nonce"] = q["nonce"] if "nonce" not in bad else "x"
+        r = client.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+        assert r.status_code == 302 and "ms_error=" in r.headers["location"], bad
+    assert client.get("/api/me").json()["user"] is None
+    # 쿠키 없이 온 콜백(다른 브라우저에서 state 재사용) 거절
+    q = _ms_start(client)
+    other = TestClient(main.app)
+    r = other.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+    assert "ms_error=expired" in r.headers["location"]
+
+def test_ms_next_only_same_site(client, ms):
+    q = _ms_start(client, next="//evil.example/x.html")
+    ms["claims"] = {"aud": "cid-1", "tid": "tid-1", "nonce": q["nonce"], "exp": 9e9, "email": "kim@intekplus.com"}
+    r = client.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+    assert r.headers["location"] == "/"
+
+def test_ms_external_email_conflict(client, ms):
+    # 같은 회사 메일로 외부 가입 계정이 있으면 막힘 → 서버가 직접 만든 외부 계정으로 재현
+    with main.db.tx() as c:
+        c.execute("INSERT INTO users(kind,email,name,org,status) VALUES('external','kim@intekplus.com','x','y','pending')")
+    q = _ms_start(client)
+    ms["claims"] = {"aud": "cid-1", "tid": "tid-1", "nonce": q["nonce"], "exp": 9e9, "email": "kim@intekplus.com"}
+    r = client.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+    assert "ms_error=email_conflict" in r.headers["location"]

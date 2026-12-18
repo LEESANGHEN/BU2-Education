@@ -11,7 +11,7 @@ from typing import Optional
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from fastapi import FastAPI, Request, Response, HTTPException, Depends, BackgroundTasks
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from . import db
@@ -27,6 +27,10 @@ ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("EDU_ALLOWED_HOSTS", 
 # 가입 신청 알림(Teams 워크플로 웹후크). 비어 있으면 알림을 보내지 않는다. 주소는 서버 .env 에만 둔다.
 TEAMS_WEBHOOK = os.environ.get("EDU_TEAMS_WEBHOOK", "").strip()
 PUBLIC_URL = os.environ.get("EDU_PUBLIC_URL", "https://edu.intekplus.com").rstrip("/")
+# 직원 Microsoft(Entra ID) 로그인. 세 값이 다 있어야 켜진다. 비밀값은 서버 .env 에만 둔다.
+MS_TENANT = os.environ.get("EDU_MS_TENANT", "").strip()
+MS_CLIENT_ID = os.environ.get("EDU_MS_CLIENT_ID", "").strip()
+MS_CLIENT_SECRET = os.environ.get("EDU_MS_CLIENT_SECRET", "").strip()
 COOKIE = "edu_sid"
 SESSION_HOURS = 12
 SESSION_LONG_DAYS = 14
@@ -320,20 +324,119 @@ def firebase_login(body: FirebaseIn, req: Request, resp: Response):
     if not email.endswith(INTERNAL_DOMAIN) or not info.get("email_verified"):
         err(403, "staff_only")
     name = str(info.get("name") or email.split("@")[0])[:60]
+    u = staff_user(email, name, req, "firebase")
+    start_session(resp, req, u["id"], body.stay)
+    return public_user(u)
+
+def staff_user(email: str, name: str, req: Request, via: str):
+    """직원은 처음 로그인할 때 자동 승인. 같은 메일로 외부 가입한 계정이 있으면 막는다."""
     with db.tx() as c:
         u = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         if u is None:
             c.execute("INSERT INTO users(kind,email,name,org,status,approved_at,approved_by) "
                       "VALUES('internal',?,?,'INTEKPLUS','approved',datetime('now'),'auto')", (email, name))
-            db.audit(c, email, "internal_auto_approve", email, "", client_ip(req))
+            db.audit(c, email, "internal_auto_approve", email, via, client_ip(req))
         elif u["kind"] != "internal":
             err(409, "email_conflict")
     u = db.q1("SELECT * FROM users WHERE email=?", (email,))
     st = access_state(u)
     if st != "ok":
         err(403, st)
-    start_session(resp, req, u["id"], body.stay)
-    return public_user(u)
+    return u
+
+
+# ── 직원 Microsoft 로그인(OpenID Connect, 인가 코드 + PKCE) ──
+MS_COOKIE = "edu_ms"
+MS_PENDING: dict = {}          # state → 로그인 진행 정보(10분). 작업자 하나라 메모리로 충분
+NEXT_RE = re.compile(r"^[a-z0-9_-]+\.html(\?[^#\s]*)?$", re.I)
+
+def ms_enabled() -> bool:
+    return bool(MS_TENANT and MS_CLIENT_ID and MS_CLIENT_SECRET)
+
+def ms_redirect_uri() -> str:
+    return PUBLIC_URL + "/api/auth/ms/callback"
+
+def _b64url(b: bytes) -> str:
+    import base64
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+def _jwt_claims(tok: str) -> dict:
+    import base64
+    part = tok.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+
+def _ms_token(code: str, verifier: str) -> dict:
+    import urllib.parse, urllib.request
+    data = urllib.parse.urlencode({
+        "client_id": MS_CLIENT_ID, "client_secret": MS_CLIENT_SECRET, "grant_type": "authorization_code",
+        "code": code, "redirect_uri": ms_redirect_uri(), "code_verifier": verifier,
+        "scope": "openid email profile"}).encode()
+    req = urllib.request.Request(f"https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/token", data=data,
+                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read())
+
+ms_token = _ms_token  # 시험에서는 바꿔 끼운다
+
+def _ms_fail(code: str):
+    r = RedirectResponse(f"/?login=1&ms_error={code}", status_code=302)
+    r.delete_cookie(MS_COOKIE, path="/api/auth/ms")
+    return r
+
+@app.get("/api/auth/ms/enabled")
+def ms_on():
+    return {"enabled": ms_enabled()}
+
+@app.get("/api/auth/ms/start")
+def ms_start(next: str = "", stay: int = 0, hint: str = ""):
+    import urllib.parse
+    if not ms_enabled():
+        err(404, "ms_off")
+    now = time.time()
+    for k in [k for k, v in MS_PENDING.items() if v["ts"] < now - 600]:
+        MS_PENDING.pop(k, None)
+    state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
+    MS_PENDING[state] = {"nonce": nonce, "verifier": verifier, "stay": bool(stay), "ts": now,
+                         "next": next if NEXT_RE.match(next or "") else ""}
+    q = {"client_id": MS_CLIENT_ID, "response_type": "code", "redirect_uri": ms_redirect_uri(),
+         "response_mode": "query", "scope": "openid email profile", "state": state, "nonce": nonce,
+         "code_challenge": _b64url(hashlib.sha256(verifier.encode()).digest()), "code_challenge_method": "S256"}
+    if hint and EMAIL_RE.match(hint.strip()):
+        q["login_hint"] = hint.strip()
+    r = RedirectResponse(f"https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/authorize?" + urllib.parse.urlencode(q), status_code=302)
+    r.set_cookie(MS_COOKIE, state, max_age=600, httponly=True, samesite="lax", path="/api/auth/ms",
+                 secure=PUBLIC_URL.startswith("https://"))
+    return r
+
+@app.get("/api/auth/ms/callback")
+def ms_callback(req: Request, code: str = "", state: str = "", error: str = ""):
+    if not ms_enabled():
+        err(404, "ms_off")
+    p = MS_PENDING.pop(state, None) if state else None
+    if not p or req.cookies.get(MS_COOKIE) != state or p["ts"] < time.time() - 600:
+        return _ms_fail("expired")
+    if error or not code:
+        return _ms_fail("cancelled")
+    try:
+        tok = ms_token(code, p["verifier"])
+        c = _jwt_claims(tok["id_token"])  # 토큰 엔드포인트에서 TLS 로 직접 받은 값(OIDC Core 3.1.3.7)
+    except Exception as e:
+        print(f"ms_login token_fail {type(e).__name__}", flush=True)
+        return _ms_fail("failed")
+    if (c.get("aud") != MS_CLIENT_ID or c.get("tid") != MS_TENANT or c.get("nonce") != p["nonce"]
+            or float(c.get("exp", 0)) < time.time()):
+        return _ms_fail("failed")
+    email = str(c.get("email") or c.get("preferred_username") or "").strip().lower()
+    if not email.endswith(INTERNAL_DOMAIN):
+        return _ms_fail("staff_only")
+    try:
+        u = staff_user(email, str(c.get("name") or email.split("@")[0])[:60], req, "microsoft")
+    except HTTPException as e:
+        return _ms_fail(str(e.detail))
+    r = RedirectResponse("/" + (p["next"] or ""), status_code=302)
+    r.delete_cookie(MS_COOKIE, path="/api/auth/ms")
+    start_session(r, req, u["id"], p["stay"])
+    return r
 
 @app.post("/api/auth/logout")
 def logout(req: Request, resp: Response):

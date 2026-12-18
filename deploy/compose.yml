@@ -39,6 +39,10 @@ services:
       EDU_PUBLIC_URL: "https://edu.intekplus.com"
       # 가입 신청 Teams 알림 주소. 값은 서버 ~/bu2-edu/.env 에만 둔다(저장소에 넣지 않음)
       EDU_TEAMS_WEBHOOK: "${EDU_TEAMS_WEBHOOK:-}"
+      # 직원 Microsoft 로그인(Entra 앱 「BU2 교육센터」). 값은 서버 .env 에만
+      EDU_MS_TENANT: "${EDU_MS_TENANT:-}"
+      EDU_MS_CLIENT_ID: "${EDU_MS_CLIENT_ID:-}"
+      EDU_MS_CLIENT_SECRET: "${EDU_MS_CLIENT_SECRET:-}"
     volumes:
       - data:/data
       - ./media:/media:ro

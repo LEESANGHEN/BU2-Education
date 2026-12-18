@@ -250,3 +250,9 @@ body.v-body{margin:0;font-family:var(--e-font);background:#0f1115;color:#e7e9ee;
 .e-pw-eye:hover{background:var(--e-bg3)}
 .e-row-between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .e-field[hidden]{display:none}
+/* 로그인: 「또는」 구분선, Microsoft 단추(마이크로소프트 브랜드 지침: 흰 바탕·회색 테두리·네 색 로고) */
+.e-or{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--e-tx3);font-size:12px}
+.e-or::before,.e-or::after{content:"";flex:1;height:1px;background:var(--e-line)}
+.e-btn.e-ms{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;border:1px solid #8c8c8c;color:#5e5e5e;font-weight:600}
+.e-btn.e-ms:hover{background:#f3f3f3}
+#eduModal [hidden]{display:none!important}
