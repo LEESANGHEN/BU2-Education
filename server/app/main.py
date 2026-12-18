@@ -10,7 +10,7 @@ from typing import Optional
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
-from fastapi import FastAPI, Request, Response, HTTPException, Depends
+from fastapi import FastAPI, Request, Response, HTTPException, Depends, BackgroundTasks
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -24,6 +24,9 @@ ADMIN_HASHES = {h.strip().lower() for h in os.environ.get(
 CATALOG_PATH = os.environ.get("EDU_CATALOG", "/media/catalog.json")
 # 쓰기 요청을 받아 줄 사이트 주소(앞단 프록시가 Host 를 바꿔도 통과하도록). 예: edu.intekplus.com
 ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("EDU_ALLOWED_HOSTS", "").split(",") if h.strip()}
+# 가입 신청 알림(Teams 워크플로 웹후크). 비어 있으면 알림을 보내지 않는다. 주소는 서버 .env 에만 둔다.
+TEAMS_WEBHOOK = os.environ.get("EDU_TEAMS_WEBHOOK", "").strip()
+PUBLIC_URL = os.environ.get("EDU_PUBLIC_URL", "https://edu.intekplus.com").rstrip("/")
 COOKIE = "edu_sid"
 SESSION_HOURS = 12
 SESSION_LONG_DAYS = 14
@@ -45,6 +48,53 @@ def _verify_firebase(token: str) -> dict:
     return id_token.verify_firebase_token(token, greq.Request(), audience=FIREBASE_PROJECT)
 
 verify_firebase = _verify_firebase
+
+
+# ── 가입 신청 Teams 알림 ──
+def _post_webhook(url: str, payload: dict) -> int:
+    import urllib.request
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.status
+
+post_webhook = _post_webhook  # 시험에서는 바꿔 끼운다
+
+_MD = re.compile(r"[\[\]<>()*_`#|~\\]")
+
+def _plain(s: str, n: int) -> str:
+    """사용자가 적은 값이 카드에서 링크·서식으로 바뀌지 않게 특수문자를 빼고 줄인다."""
+    s = _MD.sub("", " ".join(s.split())).replace("://", " ")  # 주소가 자동 링크로 바뀌지 않게
+    return s[:n] or "-"
+
+def signup_card(name: str, org: str, pending: int) -> dict:
+    kst = (now_utc() + dt.timedelta(hours=9)).strftime("%Y-%m-%d %H:%M")
+    return {"type": "message", "attachments": [{
+        "contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None,
+        "content": {
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "type": "AdaptiveCard", "version": "1.4",
+            "body": [
+                {"type": "TextBlock", "text": "교육센터 가입 신청이 들어왔습니다", "weight": "Bolder", "size": "Medium", "wrap": True},
+                {"type": "FactSet", "facts": [
+                    {"title": "이름", "value": _plain(name, 60)},
+                    {"title": "소속", "value": _plain(org, 100)},
+                    {"title": "신청 시각", "value": kst + " (KST)"},
+                    {"title": "승인 대기", "value": f"{pending}건"},
+                ]},
+            ],
+            "actions": [{"type": "Action.OpenUrl", "title": "가입 승인 화면 열기", "url": PUBLIC_URL + "/manage.html"}],
+        }}]}
+
+def notify_signup(name: str, org: str):
+    if not TEAMS_WEBHOOK:
+        return
+    try:
+        pending = db.q1("SELECT COUNT(*) n FROM users WHERE kind='external' AND status='pending'")["n"]
+        code = post_webhook(TEAMS_WEBHOOK, signup_card(name, org, pending))
+        print(f"teams_notify ok status={code}", flush=True)
+    except Exception as e:  # 알림이 실패해도 가입은 그대로 둔다
+        print(f"teams_notify fail {type(e).__name__}", flush=True)
 
 
 # ── 공통 ──
@@ -207,7 +257,7 @@ def health():
     return {"ok": True}
 
 @app.post("/api/auth/signup")
-def signup(body: SignupIn, req: Request):
+def signup(body: SignupIn, req: Request, bg: BackgroundTasks):
     name, email, org = body.name.strip(), body.email.strip().lower(), body.org.strip()
     if not (1 <= len(name) <= 60):
         err(400, "name_required")
@@ -229,6 +279,7 @@ def signup(body: SignupIn, req: Request):
         c.execute("INSERT INTO users(kind,email,name,org,pw_hash,status) VALUES('external',?,?,?,?,'pending')",
                   (email, name, org, ph.hash(body.password)))
         db.audit(c, email, "signup", email, org, ip)
+    bg.add_task(notify_signup, name, org)
     return {"ok": True, "status": "pending"}
 
 @app.post("/api/auth/login")

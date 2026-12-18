@@ -189,3 +189,35 @@ def test_allowed_host_passes_behind_proxy(client, monkeypatch):
     assert r.status_code == 200
     r = client.post("/api/auth/logout", json={}, headers=dict(h, Origin="https://evil.example"))
     assert r.status_code == 403
+
+
+# ── 가입 신청 Teams 알림 ──
+def test_signup_sends_teams_card(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(main, "TEAMS_WEBHOOK", "https://hook.example/x")
+    monkeypatch.setattr(main, "post_webhook", lambda url, p: sent.append((url, p)) or 202)
+    assert signup(client, name="Nguyen [x](http://evil)", org="Agent *VN*").status_code == 200
+    assert len(sent) == 1 and sent[0][0] == "https://hook.example/x"
+    card = sent[0][1]["attachments"][0]["content"]
+    facts = {f["title"]: f["value"] for f in card["body"][1]["facts"]}
+    assert facts["이름"] == "Nguyen xhttp evil" and facts["소속"] == "Agent VN"
+    assert facts["승인 대기"] == "1건"
+    assert "agent@vn.example" not in json.dumps(sent[0][1])  # 이메일은 알림에 넣지 않는다
+    assert card["actions"][0]["url"].endswith("/manage.html")
+
+def test_signup_ok_when_teams_fails(client, monkeypatch):
+    monkeypatch.setattr(main, "TEAMS_WEBHOOK", "https://hook.example/x")
+    def boom(url, p):
+        raise OSError("down")
+    monkeypatch.setattr(main, "post_webhook", boom)
+    r = signup(client)
+    assert r.status_code == 200 and r.json()["status"] == "pending"
+
+def test_no_teams_call_without_url_or_on_rejected_signup(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(main, "post_webhook", lambda url, p: sent.append(p) or 202)
+    monkeypatch.setattr(main, "TEAMS_WEBHOOK", "")
+    signup(client)
+    monkeypatch.setattr(main, "TEAMS_WEBHOOK", "https://hook.example/x")
+    assert signup(client).status_code == 409  # 중복 가입은 알림 없음
+    assert sent == []

@@ -36,6 +36,9 @@ services:
     cpus: 1.0
     environment:
       EDU_ALLOWED_HOSTS: "edu.intekplus.com,172.30.0.1:18080"
+      EDU_PUBLIC_URL: "https://edu.intekplus.com"
+      # 가입 신청 Teams 알림 주소. 값은 서버 ~/bu2-edu/.env 에만 둔다(저장소에 넣지 않음)
+      EDU_TEAMS_WEBHOOK: "${EDU_TEAMS_WEBHOOK:-}"
     volumes:
       - data:/data
       - ./media:/media:ro
