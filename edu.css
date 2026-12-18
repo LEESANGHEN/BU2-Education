@@ -242,3 +242,11 @@ body.v-body{margin:0;font-family:var(--e-font);background:#0f1115;color:#e7e9ee;
 /* 뷰어 머리줄의 슬라이드/영상 전환(어두운 바탕) */
 .v-top .e-seg button{white-space:nowrap;padding:0 14px;color:#aeb4bf}
 .v-top .e-seg button.on{background:#fff;color:#14171c}
+
+/* 로그인: 비밀번호 보기 단추, 한 줄 양끝 배치 */
+.e-pw{position:relative}
+.e-pw .e-in{padding-right:64px}
+.e-pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:12px;font-weight:600;color:var(--e-tx2);cursor:pointer}
+.e-pw-eye:hover{background:var(--e-bg3)}
+.e-row-between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.e-field[hidden]{display:none}
