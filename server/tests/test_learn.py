@@ -89,3 +89,32 @@ def test_admin_overrides_and_delete(client):
     assert J(admin, "/api/admin/learning/delete-records", {"ids": [rid]}).json()["deleted"] == 1
     assert admin.get("/api/admin/learning").json()["records"] == []
     assert any(a["action"] == "prelearn_delete" for a in admin.get("/api/admin/audit").json()["items"])
+
+def test_prelearn_retake_rules(client):
+    """미통과 섹션 재응시: 슬라이드를 다시 본 표시(rv)가 먼저 있어야 하고, 한 번에 1회씩, 최대 3회. 통과한 섹션은 못 바꾼다."""
+    learner(client)
+    def save(progress, last=None):
+        c = {"startedAt": "t0", "progress": progress}
+        if last: c["last"] = last
+        return J(client, "/api/prelearn", {"record": {"courses": {"smtv": c}}}).json()["record"]["courses"]["smtv"]
+    fail = lambda att, score=0, rv=False: {"viewed": True, "quizScore": score, "quizTotal": 2, "attempts": att, "rv": rv}
+    c = save({"1.1": fail(1), "1.2": fail(1, 2)}, {"code": "1.3", "li": 4})
+    assert c["last"] == {"code": "1.3", "li": 4} and c["progress"]["1.2"]["passed"]
+    assert save({"1.1": fail(2, 2)})["progress"]["1.1"]["attempts"] == 1          # 다시 보기 전 재응시는 거절
+    assert save({"1.1": fail(1, 0, True)})["progress"]["1.1"]["rv"] is True        # 끝까지 다시 봄
+    assert save({"1.1": fail(3, 2)})["progress"]["1.1"]["attempts"] == 1          # 횟수를 건너뛸 수 없다
+    p = save({"1.1": fail(2, 1)})["progress"]["1.1"]                                # 2회차 저장(1/2 → 미통과)
+    assert p["attempts"] == 2 and p["quizScore"] == 1 and p["rv"] is False
+    assert save({"1.1": fail(2, 2)})["progress"]["1.1"]["quizScore"] == 1          # 같은 회차는 덮어쓰지 못함
+    save({"1.1": fail(2, 1, True)}); p = save({"1.1": fail(3, 2)})["progress"]["1.1"]
+    assert p["attempts"] == 3 and p["passed"]
+    assert save({"1.1": fail(3, 0, True)})["progress"]["1.1"]["rv"] is False       # 통과 뒤에는 그대로
+    assert save({"1.2": fail(2, 0)})["progress"]["1.2"]["passed"]                  # 통과한 섹션은 못 바꾼다
+
+def test_prelearn_retake_limit(client):
+    learner(client)
+    def save(p):
+        return J(client, "/api/prelearn", {"record": {"courses": {"smtv": {"startedAt": "t0", "progress": {"2.1": p}}}}}).json()["record"]["courses"]["smtv"]["progress"]["2.1"]
+    f = lambda att, rv=False: {"quizScore": 0, "quizTotal": 2, "attempts": att, "rv": rv}
+    save(f(1)); save(f(1, True)); save(f(2)); save(f(2, True)); save(f(3))
+    assert save(f(3, True))["rv"] is False and save(f(4))["attempts"] == 3          # 3회 다 쓰면 끝

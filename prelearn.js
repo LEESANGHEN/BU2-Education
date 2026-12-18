@@ -1,15 +1,18 @@
 /* ═══════════════════════════════════════════
    L1 온라인 사전 선행학습 (다중 설비군 지원)
+   화면 패턴 참고: Coursera·Udemy(이어서 학습 카드, 진행 원, 접히는 목차), LinkedIn Learning(키보드 넘기기),
+   Khan Academy·Duolingo(문항마다 바로 정답 확인), Coursera·Microsoft Learn(재응시 제한, 다음 단계 안내).
 ═══════════════════════════════════════════ */
 // 진도·퀴즈 결과는 교육센터 서버(/api/prelearn)에 로그인한 계정 기준으로 저장한다(예전 Google Sheet 는 쓰지 않는다).
 var PL_ID_KEY='prelearn_id';
-var PASS_RATIO=0.8; // 섹션별 퀴즈 통과 기준 (80% 이상 정답)
+var PASS_RATIO=0.8;   // 섹션별 퀴즈 통과 기준 (80% 이상 정답)
+var MAX_ATTEMPTS=3;   // 섹션 퀴즈 응시 횟수(첫 응시 포함). 재응시는 슬라이드를 끝까지 다시 본 뒤에만(서버도 같은 규칙)
 
 var COURSE_DATA={
   smtv:{chapters:(typeof PRELEARN_CHAPTERS_SMTV!=='undefined')?PRELEARN_CHAPTERS_SMTV:null,quiz:(typeof PRELEARN_QUIZ_SMTV!=='undefined')?PRELEARN_QUIZ_SMTV:null},
   nbga:{chapters:(typeof PRELEARN_CHAPTERS_NBGA!=='undefined')?PRELEARN_CHAPTERS_NBGA:null,quiz:(typeof PRELEARN_QUIZ_NBGA!=='undefined')?PRELEARN_QUIZ_NBGA:null}
 };
-/* 관리자가 "퀴즈 관리"에서 수정한 문제은행 (설비/섹션별). 있으면 코드 내장 기본 문제 대신 이걸 사용한다. */
+/* 관리자가 "문제 관리"에서 수정한 문제은행 (설비/섹션별). 있으면 코드 내장 기본 문제 대신 이걸 사용한다. */
 var QUIZ_OVERRIDES={};
 function quizPoolFor(equip,code){
   var ov=QUIZ_OVERRIDES&&QUIZ_OVERRIDES[equip]&&QUIZ_OVERRIDES[equip][code];
@@ -17,7 +20,7 @@ function quizPoolFor(equip,code){
   return (COURSE_DATA[equip]&&COURSE_DATA[equip].quiz&&COURSE_DATA[equip].quiz[code])||[];
 }
 
-var PL={record:null,equip:null,ci:0,si:0,li:0,mode:'pick',quizPick:{},allowedEquip:null,tid:null};
+var PL={record:null,equip:null,ci:0,si:0,li:0,mode:'pick',allowedEquip:null,open:{},qz:null};
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function uid(p){return p+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
@@ -26,16 +29,14 @@ function tx(obj){ // {ko,en,zhCN,zhTW,ja} 중 현재 언어 텍스트, 없으면
   var k=langKey();
   return obj[k]||obj.en||'';
 }
-// replace에 함수를 넘겨, 값에 $& 같은 패턴이 있어도 그대로 들어가게 한다
-function fmtQuizMsg(tpl,pct){return tpl.replace('{0}',function(){return pct;});}
-/* 저장소가 차단된 환경(사파리 프라이빗 모드, 일부 인앱 브라우저)에서는 localStorage 접근이 예외를 던진다 —
-   그대로 두면 학습 시작 버튼이나 페이지 로딩이 멈추므로 try/catch로 감싼다. */
+/* {0},{1}… 자리에 값을 넣는다. replace 에 함수를 넘겨 값에 $& 같은 패턴이 있어도 그대로 들어가게 한다 */
+function fmt(tpl){var a=arguments;return String(tpl).replace(/\{(\d)\}/g,function(_,i){var v=a[+i+1];return v==null?'':String(v);});}
+/* 저장소가 차단된 환경(사파리 프라이빗 모드, 일부 인앱 브라우저)에서는 localStorage 접근이 예외를 던진다 */
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
 
-/* 학습자 x 설비 x 섹션 별로 결정론적인(같은 사람은 항상 같은 결과) 시드 기반 난수.
-   같은 학습자는 재접속/재응시해도 항상 같은 문제 조합을 받고, 서로 다른 학습자는
-   (대개) 서로 다른 문제 조합을 받는다. */
+/* 학습자 x 설비 x 섹션 별로 결정론적인(같은 사람은 항상 같은 결과) 시드 기반 난수 */
 function seededPRNG(seedStr){
   var h=1779033703^seedStr.length;
   for(var i=0;i<seedStr.length;i++){
@@ -49,9 +50,7 @@ function seededPRNG(seedStr){
     return (h>>>0)/4294967296;
   };
 }
-/* 보기 순서를 학습자별로 고정된 방식으로 섞는다. 원본 데이터는 정답이 1번인 문항이 대부분이라 섞지 않으면
-   "항상 1번"만 찍어도 합격선에 근접한다. 보기와 정답 번호를 함께 바꾼 복사본을 돌려주므로 화면·채점·확인 화면은
-   그대로 복사본 기준으로 동작한다. 이 기능이 도입되기 전에 만든 기록(shuf 없음)은 저장된 선택과 어긋나지 않게 섞지 않는다. */
+/* 보기 순서를 학습자별로 고정된 방식으로 섞는다(원본은 정답이 1번인 문항이 대부분). shuf 없는 옛 기록은 섞지 않는다. */
 function shuffleChoices(q,seedStr){
   var rand=seededPRNG(seedStr);
   var order=q.choices.map(function(_,i){return i;});
@@ -61,14 +60,16 @@ function shuffleChoices(q,seedStr){
   }
   return {q:q.q,choices:order.map(function(i){return q.choices[i];}),answer:order.indexOf(q.answer)};
 }
-/* 섹션 문제은행(pool)에서 학습자별로 고정된 1~2문항을 뽑는다 (pool이 2개 이하면 그대로 전부 사용) */
-function pickSectionQuiz(pool,sec){
+/* 섹션 문제은행에서 학습자별로 고정된 1~2문항을 뽑는다. 재응시(attempt≥2)는 시드를 바꿔 다른 조합·보기 순서를 준다
+   (첫 응시는 예전과 같은 시드라 기존 기록의 확인 화면이 그대로 맞는다). */
+function pickSectionQuiz(pool,sec,attempt){
   if(!pool||!pool.length)return [];
   var n=Math.min(2,pool.length);
   var learnerId=(PL.record&&PL.record.id)||'anon';
+  var tag=(attempt&&attempt>1)?'|a'+attempt:'';
   var idxs=pool.map(function(_,i){return i;});
   if(pool.length>n){
-    var rand=seededPRNG(learnerId+'|'+PL.equip+'|'+sec.code);
+    var rand=seededPRNG(learnerId+'|'+PL.equip+'|'+sec.code+tag);
     for(var i=idxs.length-1;i>0;i--){
       var j=Math.floor(rand()*(i+1));
       var tmp=idxs[i];idxs[i]=idxs[j];idxs[j]=tmp;
@@ -77,87 +78,110 @@ function pickSectionQuiz(pool,sec){
   }
   var shuf=PL.record&&PL.record.shuf;
   return idxs.map(function(i){
-    return shuf?shuffleChoices(pool[i],learnerId+'|'+PL.equip+'|'+sec.code+'|c'+i):pool[i];
+    return shuf?shuffleChoices(pool[i],learnerId+'|'+PL.equip+'|'+sec.code+'|c'+i+tag):pool[i];
   });
 }
 
-function initTheme(){
-  var saved=lsGet('edu_theme')||'light';
-  document.documentElement.setAttribute('data-theme',saved);
-  var btn=document.getElementById('themeToggle');
-  if(btn)btn.textContent=saved==='dark'?'🌙':'☀️';
+/* ── 사이트 모달(브라우저 기본 alert·confirm 대신) ── */
+function plModal(title,msg,buttons){
+  var html='<div class="e-modal-bd pl-dlg">'+(title?'<h2>'+esc(title)+'</h2>':'')+'<p>'+esc(msg)+'</p><div class="pl-dlg-ft">'
+    +buttons.map(function(b,i){return '<button class="e-btn'+(b.pri?' pri':'')+'" data-i="'+i+'">'+esc(b.label)+'</button>';}).join('')+'</div></div>';
+  var bg=eduModal(html);
+  bg.querySelectorAll('.pl-dlg-ft .e-btn').forEach(function(el){
+    el.addEventListener('click',function(){eduCloseModal();var f=buttons[+el.dataset.i].fn;if(f)f();});
+  });
+  var p=bg.querySelector('.e-btn.pri')||bg.querySelector('.e-btn');if(p)setTimeout(function(){p.focus();},30);
 }
-function toggleTheme(){
-  var cur=document.documentElement.getAttribute('data-theme')||'dark';
-  var next=cur==='dark'?'light':'dark';
-  document.documentElement.setAttribute('data-theme',next);
-  lsSet('edu_theme',next);
-  var btn=document.getElementById('themeToggle');
-  if(btn)btn.textContent=next==='dark'?'🌙':'☀️';
+function plAlert(msg,title){plModal(title||'',msg,[{label:pt('okBtn'),pri:true}]);}
+function plConfirm(msg,okLabel,fn,title){plModal(title||'',msg,[{label:pt('cancelBtn')},{label:okLabel||pt('okBtn'),pri:true,fn:fn}]);}
+function plToast(msg){
+  var t=document.getElementById('plToast');
+  if(!t){t=document.createElement('div');t.id='plToast';t.className='pl-toast';t.setAttribute('role','status');document.body.appendChild(t);}
+  t.textContent=msg;t.classList.add('on');
+  clearTimeout(plToast._t);plToast._t=setTimeout(function(){t.classList.remove('on');},3200);
 }
-function renderLangSelect(){
-  var sel=document.getElementById('langSelect');
-  if(!sel)return;
-  sel.innerHTML=LANGS.map(function(l){return '<option value="'+l.id+'"'+(l.id===getLang()?' selected':'')+'>'+l.label+'</option>';}).join('');
-}
-function changeLang(v){setLang(v);renderCurrentMode();}
+
+/* 언어는 사이트 머리글에서 바꾼다 → 지금 화면을 그 언어로 다시 그린다 */
+(function(){var prev=window.onSiteLang;window.onSiteLang=function(l){if(prev)prev(l);if(PL.mode)renderCurrentMode();};})();
 function renderCurrentMode(){
-  document.getElementById('pageTitle').textContent=pt('pageTitle');
-  var lbl=document.getElementById('langLabelText');
-  if(lbl)lbl.textContent=pt('langLabel');
+  document.title=pt('gateTitle')+' · BU2';
   if(PL.mode==='pick')renderPick();
   else if(PL.mode==='gate')renderGate();
+  else if(PL.mode==='load')return;
   else renderViewer();
 }
 
-/* ── 설비 선택 ── */
+/* ── 설비별 진행 계산(설비 선택 화면용, PL.equip 와 무관) ── */
+function secsOf(eq){
+  var ch=COURSE_DATA[eq]&&COURSE_DATA[eq].chapters,out=[];
+  if(!ch)return out;
+  ch.forEach(function(c,ci){c.sections.forEach(function(s,si){out.push({ci:ci,si:si,code:s.code,sec:s});});});
+  return out;
+}
+function equipState(eq){
+  var secs=secsOf(eq),c=PL.record&&PL.record.courses&&PL.record.courses[eq];
+  var prog=(c&&c.progress)||{},passed=0,sub=0,next=null;
+  secs.forEach(function(s){var p=prog[s.code];if(p){sub++;if(p.passed)passed++;}else if(!next)next=s;});
+  var last=c&&c.last&&secs.filter(function(s){return s.code===c.last.code&&!prog[s.code];})[0];
+  return {started:!!c,total:secs.length,passed:passed,submitted:sub,done:secs.length>0&&sub===secs.length,
+    pct:secs.length?Math.round(passed/secs.length*100):0,next:last||next};
+}
+
+/* ── 설비 선택(+ 이어서 학습 카드) ── */
 function renderPick(){
+  PL.mode='pick';
   var root=document.getElementById('plRoot');
   var list=(PL.allowedEquip&&PL.allowedEquip.length)?EQUIPMENT_LIST.filter(function(e){return PL.allowedEquip.indexOf(e.id)>=0;}):EQUIPMENT_LIST;
   if(!list.length)list=EQUIPMENT_LIST; // 신청서의 설비 id가 현재 목록과 안 맞으면 전체를 보여준다(안전장치)
-  root.innerHTML='<div class="apf-card pl-gate">'
-    +'<h1>🎓 '+esc(pt('pickTitle'))+'</h1>'
-    +'<p class="apf-sub">'+esc(pt('pickSub'))+'</p>'
-    +'<div class="pl-equip-grid">'
+  var resume=list.filter(function(e){var s=COURSE_DATA[e.id]&&COURSE_DATA[e.id].chapters&&equipState(e.id);return s&&s.started&&!s.done;})
+    .map(function(e){return {e:e,s:equipState(e.id)};});
+  var hero='';
+  if(resume.length){
+    var r=resume[0],nx=r.s.next;
+    hero='<section class="pl-resume"><div class="pl-resume-l"><span class="pl-eyebrow">'+esc(pt('resumeTitle'))+'</span>'
+      +'<h2>'+esc(equipmentName(r.e.id,langKey()))+'</h2>'
+      +(nx?'<p>'+esc(fmt(pt('resumeNext'),nx.code+' '+tx(nx.sec.title)))+'</p>':'')
+      +'<div class="pl-bar"><i style="width:'+r.s.pct+'%"></i></div>'
+      +'<span class="pl-sub">'+esc(fmt(pt('passedOf'),r.s.passed,r.s.total))+' · '+esc(fmt(pt('secLeft'),r.s.total-r.s.submitted))+'</span></div>'
+      +'<button class="e-btn pri lg" onclick="enterEquip(\''+r.e.id+'\')">'+esc(pt('resumeBtn'))+'</button></section>';
+  }
+  root.innerHTML='<div class="pl-home">'
+    +'<h1>'+esc(pt('gateTitle'))+'</h1><p class="pl-lead">'+esc(pt('pickSub'))+'</p>'
+    +hero
+    +'<div class="pl-eq-grid">'
     +list.map(function(e){
       var has=COURSE_DATA[e.id]&&COURSE_DATA[e.id].chapters;
-      return '<div class="pl-equip-card'+(has?'':' disabled')+'" '+(has?('onclick="pickEquipment(\''+e.id+'\')"'):'')+'>'
-        +'<div class="pl-equip-name">'+esc(equipmentName(e.id,langKey()))+'</div>'
-        +(has?'':'<div class="pl-equip-soon">Coming soon</div>')
-      +'</div>';
+      if(!has)return '<div class="pl-eq disabled"><b>'+esc(equipmentName(e.id,langKey()))+'</b><span class="pl-sub">Coming soon</span></div>';
+      var s=equipState(e.id);
+      var st=s.done?pt('stDone'):s.started?fmt(pt('passedOf'),s.passed,s.total):fmt(pt('stTodo'),s.total);
+      var btn=s.done?pt('reviewResultBtn'):s.started?pt('resumeBtn'):pt('startNewBtn');
+      return '<button class="pl-eq" onclick="pickEquipment(\''+e.id+'\')"><b>'+esc(equipmentName(e.id,langKey()))+'</b>'
+        +'<span class="pl-sub">'+esc(st)+'</span>'+(s.started?'<span class="pl-bar sm"><i style="width:'+s.pct+'%"></i></span>':'')
+        +'<span class="pl-eq-go">'+esc(btn)+' →</span></button>';
     }).join('')
-    +'</div>'
-  +'</div>';
+    +'</div></div>';
+  document.title=pt('gateTitle')+' · BU2';
 }
 function pickEquipment(id){
-  if(!confirm(pt('equipConfirmMsg')))return;
-  enterEquip(id);
+  if(equipState(id).started){enterEquip(id);return;}
+  plConfirm(pt('equipConfirmMsg'),pt('startNewBtn'),function(){enterEquip(id);},equipmentName(id,langKey()));
 }
 /* 로그인한 계정의 기록이 있으면 바로 이어서(완료했으면 결과 화면), 없으면 시작 화면(Gate)으로 보낸다. */
 function enterEquip(id){
   PL.equip=id;
-  {
-    fetchLearner({},function(found,ok){
-      // 서버 오류를 "기록 없음"으로 착각해 Gate로 보내면 완료자가 새 기록을 만들어 처음부터 다시 응시하게 된다
-      if(!ok){showLoadError(function(){enterEquip(id);});return;}
-      if(found){
-        PL.record=found;
-        lsSet(PL_ID_KEY,found.id);
-        enterCourse();
-        return;
-      }
-      PL.mode='gate';renderGate();
-    });
-    return;
-  }
-  PL.mode='gate';renderGate();
+  fetchLearner({},function(found,ok){
+    // 서버 오류를 "기록 없음"으로 착각해 Gate로 보내면 완료자가 새 기록을 만들어 처음부터 다시 응시하게 된다
+    if(!ok){showLoadError(function(){enterEquip(id);});return;}
+    if(found){PL.record=found;lsSet(PL_ID_KEY,found.id);enterCourse();return;}
+    PL.mode='gate';renderGate();
+  });
 }
 /* 서버에서 학습 기록을 불러오지 못했을 때 — 새 기록을 만들지 않고 재시도만 안내한다 */
 function showLoadError(retryFn){
   var root=document.getElementById('plRoot');
   window._plRetry=retryFn;
   root.innerHTML='<div class="apf-card pl-gate"><div class="apf-warn">'+esc(pt('loadFail'))+'</div>'
-    +'<button class="apf-submit" style="margin-top:16px" onclick="window._plRetry&&window._plRetry()">'+esc(pt('startBtn'))+'</button></div>';
+    +'<button class="apf-submit" style="margin-top:16px" onclick="window._plRetry&&window._plRetry()">'+esc(pt('retryBtn'))+'</button></div>';
 }
 
 /* ── 시작 화면(Gate) ── */
@@ -166,9 +190,9 @@ function renderGate(){
   var me=EDU.user||{};
   var total=totalSections();
   root.innerHTML='<div class="apf-card pl-gate">'
-    +'<div style="margin-bottom:10px"><a href="javascript:void(0)" onclick="PL.mode=\'pick\';renderPick()" style="font-size:12px;color:var(--tx-second)">← '+esc(pt('changeEquip'))+'</a></div>'
-    +'<h1>🎓 '+esc(equipmentName(PL.equip,langKey()))+' '+esc(pt('gateTitle'))+'</h1>'
-    +'<p style="font-size:12px;color:var(--tx-second);line-height:1.7;margin:14px 0">'+esc(pt('gateIntro1'))+' '+total+' '+esc(pt('gateIntro2'))+' '+esc(pt('gateIntro3'))+'</p>'
+    +'<button class="e-link pl-back" onclick="renderPick()">← '+esc(pt('changeEquip'))+'</button>'
+    +'<h1>'+esc(equipmentName(PL.equip,langKey()))+' '+esc(pt('gateTitle'))+'</h1>'
+    +'<p class="pl-lead">'+esc(pt('gateIntro1'))+' '+total+' '+esc(pt('gateIntro2'))+' '+esc(pt('gateIntro3'))+'</p>'
     +'<div class="apf-row2">'
       +'<div class="apf-field"><label>'+esc(pt('name'))+'</label><input type="text" id="pl_name" value="'+esc(me.name||'')+'" readonly></div>'
       +'<div class="apf-field"><label>'+esc(pt('orgType'))+'</label><input type="text" id="pl_orgtype" list="plOrgTypeDatalist"><datalist id="plOrgTypeDatalist">'+ORG_TYPES.map(function(o){return '<option value="'+esc(tOrgType(o.id))+'">';}).join('')+'</datalist></div>'
@@ -183,16 +207,15 @@ function renderGate(){
 function startLearning(){
   var name=document.getElementById('pl_name').value.trim();
   var org=document.getElementById('pl_org').value.trim();
-  if(!name||!org){alert(pt('needNameOrg'));return;}
+  if(!name||!org){plAlert(pt('needNameOrg'));return;}
   var orgType=document.getElementById('pl_orgtype').value;
   var contact=document.getElementById('pl_contact').value.trim();
-
   var btn=document.querySelector('.pl-gate .apf-submit');
   if(btn)btn.disabled=true;
   // 계정당 기록은 하나다(서버가 로그인 계정으로 찾는다). 이름·소속은 계정 값을 쓴다.
   fetchLearner({},function(found,ok){
     if(btn)btn.disabled=false;
-    if(!ok){alert(pt('loadFail'));return;} // 서버 오류를 "기록 없음"으로 착각해 새 기록을 만들지 않는다
+    if(!ok){plAlert(pt('loadFail'));return;} // 서버 오류를 "기록 없음"으로 착각해 새 기록을 만들지 않는다
     if(found){
       PL.record=found;
       PL.record.name=name;PL.record.org=org;
@@ -201,39 +224,37 @@ function startLearning(){
       lsSet(PL_ID_KEY,found.id);
       enterCourse();
     }else{
-      // 새 기록 — 서버가 발급한 최종 id를 받은 뒤에 학습을 시작한다(문항 선택·보기 섞기의 시드가 id에서 나오므로
-      // 도중에 id가 바뀌면 같은 섹션의 문항이 달라진다)
+      // 새 기록 — 서버가 발급한 최종 id를 받은 뒤에 학습을 시작한다(문항 선택·보기 섞기의 시드가 id에서 나온다)
       PL.record={id:uid('pl'),name:name,org:org,orgType:orgType,contact:contact,shuf:1,startedAt:new Date().toISOString(),courses:{}};
       saveProgress(function(saved){
-        if(!saved){PL.record=null;alert(pt('saveFail'));return;}
+        if(!saved){PL.record=null;plAlert(pt('saveFail'));return;}
         enterCourse();
       });
     }
   });
 }
-/* 이미 있던 기록, 또는 방금 Gate에서 입력받아 찾거나 새로 만든
-   기록(PL.record)을 가지고 실제 학습 화면으로 들어간다 — 이미 이 설비를 최종 완료한 기록이면
-   resumePosition()이 모든 섹션에 진행 기록이 있음을 감지해 자동으로 완료(review) 화면으로
-   보내므로, 완료자가 재접속해도 퀴즈를 다시 풀지 않고 본인의 기존 결과만 보게 된다. */
+/* 기록을 가지고 학습 화면으로 들어간다. 모든 섹션을 제출한 기록이면 결과 화면으로 간다. */
 function enterCourse(){
   if(!PL.record.courses)PL.record.courses={};
-  if(!PL.record.courses[PL.equip])PL.record.courses[PL.equip]={progress:{},startedAt:new Date().toISOString()};
+  var fresh=!PL.record.courses[PL.equip];
+  if(fresh)PL.record.courses[PL.equip]={progress:{},startedAt:new Date().toISOString()};
+  PL.mode='slide';
   resumePosition();
-  if(PL.mode!=='done'){PL.mode='slide';}
-  else if(!PL.record.courses[PL.equip].completedAt){
+  if(PL.mode==='done'&&!PL.record.courses[PL.equip].completedAt){
     // 모든 섹션 퀴즈를 제출했는데 마지막 "다음" 버튼을 누르기 전에 창을 닫아 완료 시각이 비어 있던 기록을 메운다
     PL.record.courses[PL.equip].completedAt=new Date().toISOString();
   }
+  PL.open={};PL.open[PL.ci]=true;
   renderViewer();
   saveProgress();
+  if(!fresh&&PL.mode==='slide'&&(PL.ci||PL.si||PL.li))plToast(fmt(pt('resumedFrom'),curSection().code+' '+tx(curSection().title)));
 }
 
 /* ── 진행 상태 저장/불러오기 ── */
 function courseProgress(){return PL.record.courses[PL.equip].progress;}
 
 /* 저장은 한 번에 하나씩 순서대로 보내고(연속 호출이 서로 추월해 오래된 상태가 최종본이 되는 것 방지),
-   실패하면 자동으로 재시도한 뒤에도 안 되면 사용자에게 알린다. 서버 응답은 서버가 보존한 기존 제출 결과를
-   로컬에 반영한다(같은 섹션을 다른 탭에서 먼저 제출했다면 그 결과가 우선). cb(ok)는 저장 성공 여부를 받는다. */
+   실패하면 자동으로 재시도한 뒤에도 안 되면 사용자에게 알린다. 서버가 보존한 제출 결과를 로컬에 반영한다. */
 var _saveBusy=false,_savePending=false,_saveWaiters=[],_saveFailShown=false;
 function flushSaveWaiters(ok){
   var w=_saveWaiters;_saveWaiters=[];
@@ -275,12 +296,19 @@ function doSaveProgress(attempt){
         return;
       }
       _saveBusy=false;_savePending=false;
-      if(!_saveFailShown){_saveFailShown=true;alert(pt('saveFail'));}
+      if(!_saveFailShown){_saveFailShown=true;plAlert(pt('saveFail'));}
       flushSaveWaiters(false);
     });
 }
-/* 본인 기록 1건 조회 — 서버가 로그인한 계정의 기록만 돌려준다.
-   cb(record|null, ok): ok=false는 네트워크/서버 오류로, "기록 없음"(ok=true, record=null)과 구분한다. */
+/* 마지막으로 본 슬라이드 위치는 넘길 때마다 바로 보내지 않고 잠깐 모아서 저장한다 */
+var _lastTimer=null;
+function touchLast(){
+  var c=PL.record.courses[PL.equip],code=curSection().code;
+  if(c.last&&c.last.code===code&&c.last.li===PL.li)return;
+  c.last={code:code,li:PL.li};
+  clearTimeout(_lastTimer);_lastTimer=setTimeout(function(){saveProgress();},1500);
+}
+/* 본인 기록 1건 조회 — cb(record|null, ok): ok=false는 네트워크/서버 오류로 "기록 없음"과 구분한다. */
 function fetchLearner(q,cb){
   eduApi('/api/prelearn')
     .then(function(data){
@@ -292,240 +320,271 @@ function fetchLearner(q,cb){
 
 /* ── 섹션/챕터 헬퍼 ── */
 function chapters(){return COURSE_DATA[PL.equip].chapters;}
-function allSections(){
-  var out=[];
-  chapters().forEach(function(ch,ci){ch.sections.forEach(function(sec,si){out.push({ci:ci,si:si,code:sec.code});});});
-  return out;
-}
+function allSections(){return secsOf(PL.equip).map(function(s){return {ci:s.ci,si:s.si,code:s.code};});}
 function sectionAt(ci,si){return chapters()[ci].sections[si];}
 function totalSections(){return chapters()?allSections().length:0;}
 function passedCount(){
-  var prog=courseProgress();
-  var n=0;
+  var prog=courseProgress(),n=0;
   allSections().forEach(function(s){if(prog[s.code]&&prog[s.code].passed)n++;});
   return n;
 }
+/* 이어서 볼 곳: 마지막으로 보던 슬라이드(그 섹션 퀴즈를 아직 안 냈을 때) → 없으면 퀴즈를 안 낸 첫 섹션 → 다 냈으면 결과 화면 */
 function resumePosition(){
-  var prog=courseProgress();
-  var secs=allSections();
+  var prog=courseProgress(),secs=allSections(),last=PL.record.courses[PL.equip].last;
+  if(last&&!prog[last.code]){
+    var s=secs.filter(function(x){return x.code===last.code;})[0];
+    if(s){PL.ci=s.ci;PL.si=s.si;PL.li=Math.min(last.li||0,sectionAt(s.ci,s.si).slides.length-1);return;}
+  }
   for(var i=0;i<secs.length;i++){
-    var p=prog[secs[i].code];
-    // 퀴즈를 제출(시도)한 적 있는 섹션은 통과 여부와 무관하게 완료로 보고 다음 섹션부터 재개한다
-    if(!p){PL.ci=secs[i].ci;PL.si=secs[i].si;PL.li=0;return;}
+    if(!prog[secs[i].code]){PL.ci=secs[i].ci;PL.si=secs[i].si;PL.li=0;return;}
   }
   PL.mode='done';
 }
+function canRetake(p){return p&&!p.passed&&(p.attempts||1)<MAX_ATTEMPTS;}
 
 /* ── 뷰어 ── */
 function curChapter(){return chapters()[PL.ci];}
 function curSection(){return curChapter().sections[PL.si];}
 function curSlide(){return curSection().slides[PL.li];}
 
+function ringSvg(pct,size){
+  var r=(size-8)/2,c=2*Math.PI*r,off=c*(1-pct/100);
+  return '<svg class="pl-ring" width="'+size+'" height="'+size+'" viewBox="0 0 '+size+' '+size+'" aria-hidden="true">'
+    +'<circle cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="none" stroke="var(--e-line)" stroke-width="6"/>'
+    +'<circle cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="none" stroke="var(--e-ok)" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+off.toFixed(1)+'" transform="rotate(-90 '+size/2+' '+size/2+')"/>'
+    +'<text x="50%" y="50%" dominant-baseline="central" text-anchor="middle">'+pct+'%</text></svg>';
+}
+function shell(mainHtml){
+  var pct=Math.round(passedCount()/totalSections()*100);
+  return '<div class="pl-layout">'
+    +'<aside class="pl-side" id="plSide" aria-label="'+esc(pt('tocBtn'))+'">'
+      +'<div class="pl-side-hd">'+ringSvg(pct,56)+'<div><b>'+esc(equipmentName(PL.equip,langKey()))+'</b><span class="pl-sub">'+esc(fmt(pt('passedOf'),passedCount(),totalSections()))+'</span></div>'
+      +'<button class="pl-side-x" onclick="plSheet(false)" aria-label="'+esc(pt('closeBtn'))+'">✕</button></div>'
+      +'<div class="pl-toc">'+renderToc()+'</div>'
+      +'<button class="e-link pl-side-ft" onclick="renderPick()">← '+esc(pt('changeEquip'))+'</button>'
+    +'</aside><div class="pl-sheet-bg" onclick="plSheet(false)"></div>'
+    +'<main class="pl-main">'+mainHtml+'</main></div>';
+}
+function plSheet(on){document.body.classList.toggle('pl-sheet-on',!!on);}
 function renderViewer(){
   var root=document.getElementById('plRoot');
+  plSheet(false);
   if(PL.mode==='done'){renderDone();return;}
   if(PL.mode==='quiz'){renderQuiz();return;}
-
-  var ch=curChapter(),sec=curSection(),slide=curSlide();
-  var pct=Math.round(passedCount()/totalSections()*100);
-
-  root.innerHTML='<div class="pl-layout">'
-    +'<div class="pl-side">'+renderToc()+'</div>'
-    +'<div class="pl-main">'
-      +'<div class="pl-progwrap"><div class="lv-progbar" style="max-width:none"><div class="lv-progfill" style="width:'+pct+'%"></div></div><span style="font-size:11px;color:var(--tx-second)">'+esc(pt('progressOf'))+' '+pct+'% ('+passedCount()+'/'+totalSections()+' '+esc(pt('sectionsUnit'))+')</span></div>'
-      +'<div class="pl-crumb">'+esc(tx(ch.title))+' &raquo; '+esc(sec.code)+' '+esc(tx(sec.title))+'</div>'
-      +'<div class="pl-slidewrap"><img src="'+slide.img+'" class="pl-slideimg" alt="slide"></div>'
-      +(tx(slide.tx)?(
-        '<div class="pl-explain"><div class="pl-en">'+esc(tx(slide.tx)).replace(/\n/g,'<br>')+'</div></div>'
-      ):'')
-      +'<div class="pl-nav">'
-        +'<button class="btn" onclick="plPrev()" '+((PL.ci===0&&PL.si===0&&PL.li===0)?'disabled':'')+'>'+esc(pt('prevBtn'))+'</button>'
-        +'<span style="font-size:11px;color:var(--tx-faint)">'+(PL.li+1)+' / '+sec.slides.length+'</span>'
-        +'<button class="btn pri" onclick="plNext()">'+(PL.li===sec.slides.length-1?esc(pt('quizBtn')):esc(pt('nextBtn')))+'</button>'
-      +'</div>'
+  var ch=curChapter(),sec=curSection(),slide=curSlide(),n=sec.slides.length,last=PL.li===n-1;
+  var first=PL.ci===0&&PL.si===0&&PL.li===0;
+  var p=courseProgress()[sec.code];
+  // 미통과 섹션을 끝까지 다시 보면 재응시를 열어 준다(서버도 이 표시가 있어야 재응시 결과를 받는다)
+  if(last&&canRetake(p)&&!p.rv){p.rv=true;saveProgress();}
+  var nextLbl=last?(p&&!(canRetake(p)&&p.rv)?pt('quizReviewBtn'):pt('quizLbl')):pt('nextLbl');
+  root.innerHTML=shell(
+    '<div class="pl-top"><button class="e-btn sm pl-toc-btn" onclick="plSheet(true)">☰ '+esc(pt('tocBtn'))+'</button>'
+      +'<div class="pl-crumb"><span>'+esc(tx(ch.title))+'</span><b>'+esc(sec.code)+' '+esc(tx(sec.title))+'</b></div></div>'
+    +'<div class="pl-stage" id="plStage"><img src="'+slide.img+'" class="pl-slideimg" alt="'+esc(sec.code+' '+(PL.li+1)+'/'+n)+'"></div>'
+    +'<div class="pl-nav">'
+      +'<button class="e-btn" onclick="plPrev()" '+(first?'disabled':'')+'>← '+esc(pt('prevLbl'))+'</button>'
+      +'<div class="pl-dots" aria-label="'+(PL.li+1)+' / '+n+'"><span class="pl-dots-bar"><i style="width:'+Math.round((PL.li+1)/n*100)+'%"></i></span><span class="pl-count">'+(PL.li+1)+' / '+n+'</span></div>'
+      +'<button class="e-btn pri" id="plNextBtn" onclick="plNext()">'+esc(nextLbl)+' →</button>'
     +'</div>'
-  +'</div>';
+    +(tx(slide.tx)?'<div class="pl-explain">'+esc(tx(slide.tx)).replace(/\n/g,'<br>')+'</div>':'')
+    +'<p class="pl-keys">'+esc(pt('keysHint'))+'</p>'
+  );
+  bindSwipe();
+  touchLast();
+  var on=document.querySelector('.pl-sec.on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest'});
+}
+function secIcon(p,cur){
+  if(p&&p.passed)return '<span class="pl-ic ok" title="'+esc(pt('stPassed'))+'">✓</span>';
+  if(p)return '<span class="pl-ic bad" title="'+esc(pt('stFailed'))+'">✕</span>';
+  return '<span class="pl-ic'+(cur?' cur':'')+'"></span>';
 }
 function renderToc(){
   var prog=courseProgress();
   return chapters().map(function(ch,ci){
-    return '<div class="pl-toc-ch">'+esc(tx(ch.title))+'</div>'
-      +ch.sections.map(function(sec,si){
-        var p=prog[sec.code];
-        var cls='pl-toc-sec'+((ci===PL.ci&&si===PL.si)?' on':'')+(p?(p.passed?' done':' failed'):'');
-        var mark=p?(p.passed?' ✓':' ✗'):'';
-        return '<div class="'+cls+'" onclick="plJump('+ci+','+si+')"><span class="pl-toc-code">'+sec.code+'</span> '+esc(tx(sec.title))+mark+'</div>';
-      }).join('');
+    var done=ch.sections.filter(function(s){return prog[s.code]&&prog[s.code].passed;}).length,open=!!PL.open[ci];
+    return '<div class="pl-ch'+(open?' open':'')+'"><button class="pl-ch-hd" aria-expanded="'+open+'" onclick="plToggleCh('+ci+')">'
+      +'<span class="pl-ch-t">'+esc(tx(ch.title))+'</span><span class="pl-ch-n">'+done+'/'+ch.sections.length+'</span><span class="pl-chev" aria-hidden="true"></span></button>'
+      +'<div class="pl-ch-bd">'+ch.sections.map(function(sec,si){
+        var cur=ci===PL.ci&&si===PL.si,p=prog[sec.code];
+        return '<button class="pl-sec'+(cur?' on':'')+'" onclick="plJump('+ci+','+si+')">'+secIcon(p,cur)
+          +'<span class="pl-sec-t"><span class="pl-sec-c">'+esc(sec.code)+'</span> '+esc(tx(sec.title))+'</span>'
+          +'<span class="pl-sec-n">'+esc(fmt(pt('slidesUnit'),sec.slides.length))+'</span></button>';
+      }).join('')+'</div></div>';
   }).join('');
 }
+function plToggleCh(ci){PL.open[ci]=!PL.open[ci];var t=document.querySelector('.pl-toc');if(t)t.innerHTML=renderToc();}
+function quizBusy(){return PL.mode==='quiz'&&PL.qz&&!PL.qz.final;}
 function plJump(ci,si){
-  // 퀴즈를 풀고 있는 동안(아직 제출 전)에는 목차로 빠져나가 다른 섹션으로 건너뛸 수 없다
-  if(PL.mode==='quiz'&&!courseProgress()[curSection().code])return;
-  PL.ci=ci;PL.si=si;PL.li=0;PL.mode='slide';renderViewer();
+  // 퀴즈를 풀고 있는 동안(마지막 문항까지 확인하기 전)에는 다른 섹션으로 건너뛸 수 없다
+  if(quizBusy()){plToast(pt('quizLocked'));return;}
+  PL.ci=ci;PL.si=si;PL.li=0;PL.mode='slide';PL.open[ci]=true;renderViewer();
+  window.scrollTo(0,0);
 }
 function plPrev(){
   if(PL.li>0){PL.li--;renderViewer();return;}
   if(PL.si>0){PL.si--;PL.li=curChapter().sections[PL.si].slides.length-1;renderViewer();return;}
-  if(PL.ci>0){PL.ci--;PL.si=curChapter().sections.length-1;PL.li=curChapter().sections[PL.si].slides.length-1;renderViewer();return;}
+  if(PL.ci>0){PL.ci--;PL.open[PL.ci]=true;PL.si=curChapter().sections.length-1;PL.li=curChapter().sections[PL.si].slides.length-1;renderViewer();return;}
 }
 function plNext(){
   var sec=curSection();
   if(PL.li<sec.slides.length-1){PL.li++;renderViewer();return;}
-  // 이미 제출한 섹션이면 renderQuiz()가 자동으로 확인용(읽기전용) 화면을 보여준다
-  PL.mode='quiz';PL.quizPick={};
+  PL.mode='quiz';PL.qz=null;
   renderViewer();
+  window.scrollTo(0,0);
 }
 function advanceSection(){
   var ch=curChapter();
   if(PL.si<ch.sections.length-1){PL.si++;PL.li=0;PL.mode='slide';renderViewer();return;}
-  if(PL.ci<chapters().length-1){PL.ci++;PL.si=0;PL.li=0;PL.mode='slide';renderViewer();return;}
-  // 마지막 섹션에서 "다음"을 눌렀더라도, 퀴즈를 제출하지 않은 섹션이 남아 있으면 완료 처리하지 않고 그 섹션으로 보낸다
+  if(PL.ci<chapters().length-1){PL.ci++;PL.open[PL.ci]=true;PL.si=0;PL.li=0;PL.mode='slide';renderViewer();return;}
+  // 마지막 섹션에서 "다음"을 눌렀더라도, 퀴즈를 제출하지 않은 섹션이 남아 있으면 그 섹션으로 보낸다
   var missing=allSections().filter(function(s){return !courseProgress()[s.code];})[0];
   if(missing){
-    alert(pt('sectionsMissing'));
-    PL.ci=missing.ci;PL.si=missing.si;PL.li=0;PL.mode='slide';renderViewer();return;
+    plToast(pt('sectionsMissing'));
+    PL.ci=missing.ci;PL.si=missing.si;PL.li=0;PL.mode='slide';PL.open[PL.ci]=true;renderViewer();return;
   }
   PL.mode='done';
   if(!PL.record.courses[PL.equip].completedAt)PL.record.courses[PL.equip].completedAt=new Date().toISOString();
   saveProgress();
   renderViewer();
 }
+function plRetake(ci,si){PL.ci=ci;PL.si=si;PL.li=0;PL.mode='slide';PL.open[ci]=true;renderViewer();plToast(pt('retakeHint'));}
+
+/* 키보드 ← → 로 슬라이드 넘기기(입력칸·모달이 열려 있으면 무시) */
+document.addEventListener('keydown',function(ev){
+  if(PL.mode!=='slide'||document.getElementById('eduModal'))return;
+  var t=ev.target&&ev.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  if(ev.key==='ArrowRight'){ev.preventDefault();plNext();}
+  else if(ev.key==='ArrowLeft'){ev.preventDefault();plPrev();}
+  else if(ev.key==='Escape')plSheet(false);
+});
+/* 휴대폰: 슬라이드를 좌우로 밀어 넘기기 */
+function bindSwipe(){
+  var st=document.getElementById('plStage');if(!st)return;
+  var x0=null,y0=null;
+  st.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;y0=e.touches[0].clientY;},{passive:true});
+  st.addEventListener('touchend',function(e){
+    if(x0==null)return;var dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;
+    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){if(dx<0)plNext();else plPrev();}
+  },{passive:true});
+}
 
 /* ── 섹션 퀴즈 ──
-   섹션당 퀴즈 제출은 1회뿐이다. 이미 제출한 섹션이면(prog 존재) 항상 확인용(읽기전용)
-   화면을 보여주고, 아직 제출 전이면 답을 고를 수 있는 화면을 보여준다. */
+   문항마다 「정답 확인」을 누르면 바로 맞았는지와 정답을 보여 주고 그 답은 잠긴다. 마지막 문항까지 확인하면 결과가 저장된다.
+   푼 답은 이 기기에 임시로 남겨 새로고침해도 이어진다(확인한 답을 바꿔 다시 고르지 못하게). */
+function qzKey(code,att){return 'pl_qz|'+(PL.record&&PL.record.id)+'|'+PL.equip+'|'+code+'|'+att;}
 function renderQuiz(){
-  var sec=curSection();
-  var prog=courseProgress()[sec.code];
-  if(prog){renderQuizReview(sec,prog);return;}
-  renderQuizFresh(sec);
-}
-function renderQuizFresh(sec){
-  var root=document.getElementById('plRoot');
-  var qs=pickSectionQuiz(quizPoolFor(PL.equip,sec.code),sec);
-  var rows=qs.map(function(q,qi){
-    return '<div class="pl-qrow" id="pl_qrow_'+qi+'">'
-      +'<div class="pl-qtext" id="pl_qtext_'+qi+'">'+(qi+1)+'. '+esc(tx(q.q))+'</div>'
-      +q.choices.map(function(c,idx){
-        // 언어를 바꿔 화면을 다시 그려도 이미 고른 답이 유지되도록 checked를 복원한다
-        return '<label class="pl-choice" id="pl_choice_'+qi+'_'+idx+'"><input type="radio" name="q'+qi+'" value="'+idx+'" onchange="plPick('+qi+','+idx+')"'+(PL.quizPick[qi]===idx?' checked':'')+'> '+esc(tx(c))+'</label>';
-      }).join('')
-    +'</div>';
+  var sec=curSection(),p=courseProgress()[sec.code];
+  var fresh=!p||(canRetake(p)&&p.rv);
+  if(!fresh){PL.qz={code:sec.code,attempt:p.attempts||1,qs:pickSectionQuiz(quizPoolFor(PL.equip,sec.code),sec,p.attempts||1),picks:p.picks||{},checked:{},final:true};}
+  else if(!PL.qz||PL.qz.code!==sec.code||PL.qz.final){
+    var att=p?(p.attempts||1)+1:1,saved=null;
+    try{saved=JSON.parse(lsGet(qzKey(sec.code,att))||'null');}catch(e){}
+    PL.qz={code:sec.code,attempt:att,qs:pickSectionQuiz(quizPoolFor(PL.equip,sec.code),sec,att),
+      picks:(saved&&saved.picks)||{},checked:(saved&&saved.checked)||{},final:false};
+  }
+  var qz=PL.qz,n=qz.qs.length;
+  var cards=qz.qs.map(function(q,qi){
+    var pick=qz.picks[qi],chk=qz.final||qz.checked[qi],ok=pick===q.answer;
+    var ch=q.choices.map(function(c,idx){
+      var cls='pl-opt'+(chk&&idx===q.answer?' right':'')+(chk&&idx===pick&&!ok?' wrong':'')+(pick===idx?' sel':'');
+      return '<label class="'+cls+'"><input type="radio" name="q'+qi+'" value="'+idx+'"'+(pick===idx?' checked':'')+(chk?' disabled':'')+' onchange="plPick('+qi+','+idx+')"><span>'+esc(tx(c))+'</span></label>';
+    }).join('');
+    var foot=chk?'<div class="pl-fb '+(ok?'ok':'bad')+'">'+esc(ok?pt('fbRight'):fmt(pt('fbWrong'),tx(q.choices[q.answer])))+'</div>'
+      :'<button class="e-btn pri" id="pl_chk_'+qi+'" onclick="plCheck('+qi+')"'+(pick===undefined?' disabled':'')+'>'+esc(pt('checkBtn'))+'</button>';
+    return '<section class="pl-qcard'+(chk?(ok?' ok':' bad'):'')+'" id="pl_q_'+qi+'"><div class="pl-qn">'+esc(fmt(pt('qOf'),qi+1,n))+'</div>'
+      +'<h3 class="pl-qtext">'+esc(tx(q.q))+'</h3><div class="pl-opts">'+ch+'</div>'+foot+'</section>';
   }).join('');
-
-  // 답을 제출하기 전까지는 슬라이드/다른 섹션으로 빠져나갈 방법을 주지 않는다(제출만 가능)
-  root.innerHTML='<div class="pl-layout">'
-    +'<div class="pl-side">'+renderToc()+'</div>'
-    +'<div class="pl-main">'
-      +'<div class="pl-crumb">'+esc(sec.code)+' '+esc(tx(sec.title))+' — '+esc(pt('quizTitle'))+'</div>'
-      +'<div class="apf-card">'
-      +rows
-      +'<div class="mfoot"><button class="btn pri" id="pl_submit_btn" onclick="submitQuiz()">'+esc(pt('submitBtn'))+'</button></div>'
-      +'</div>'
-    +'</div>'
-  +'</div>';
+  var head='<div class="pl-top"><button class="e-btn sm pl-toc-btn" onclick="plSheet(true)">☰ '+esc(pt('tocBtn'))+'</button>'
+    +'<div class="pl-crumb"><span>'+esc(pt('quizTitle'))+(qz.attempt>1?' · '+esc(fmt(pt('attemptLbl'),qz.attempt)):'')+'</span><b>'+esc(sec.code)+' '+esc(tx(sec.title))+'</b></div></div>';
+  var body=n?cards:'<div class="pl-qcard">'+esc(pt('noQuiz'))+'<div class="pl-result-ft"><button class="e-btn pri" onclick="advanceSection()">'+esc(pt('nextSecLbl'))+' →</button></div></div>';
+  document.getElementById('plRoot').innerHTML=shell(head+'<div class="pl-quiz">'+body+(qz.final?resultPanel(sec,courseProgress()[sec.code]):'')+'</div>');
 }
-function plPick(qi,idx){PL.quizPick[qi]=idx;}
-function submitQuiz(){
-  var sec=curSection();
-  var qs=pickSectionQuiz(quizPoolFor(PL.equip,sec.code),sec);
-  if(Object.keys(PL.quizPick).length<qs.length){alert(pt('quizAnswerAll'));return;}
-  if(!confirm(pt('submitConfirm')))return;
-  var correct=0,picks={};
-  qs.forEach(function(q,qi){
-    picks[qi]=PL.quizPick[qi];
-    if(PL.quizPick[qi]===q.answer)correct++;
-  });
-  var passed=(correct/qs.length)>=PASS_RATIO;
-  var prog=courseProgress();
-  prog[sec.code]={viewed:true,quizScore:correct,quizTotal:qs.length,passed:passed,attempts:((prog[sec.code]&&prog[sec.code].attempts)||0)+1,picks:picks};
-  // 이 제출로 모든 섹션 퀴즈가 끝났다면 완료 시각을 바로 기록한다(마지막 "다음" 버튼을 누르기 전에 창을 닫아도 완료로 남게)
+function plPick(qi,idx){
+  if(PL.qz.final||PL.qz.checked[qi])return;
+  PL.qz.picks[qi]=idx;
+  var b=document.getElementById('pl_chk_'+qi);if(b)b.disabled=false;
+  document.querySelectorAll('#pl_q_'+qi+' .pl-opt').forEach(function(l,i){l.classList.toggle('sel',i===idx);});
+}
+function plCheck(qi){
+  var qz=PL.qz;if(qz.picks[qi]===undefined)return;
+  qz.checked[qi]=true;
+  lsSet(qzKey(qz.code,qz.attempt),JSON.stringify({picks:qz.picks,checked:qz.checked}));
+  if(qz.qs.every(function(_,i){return qz.checked[i];}))return finishQuiz();
+  renderQuiz();
+  var nx=document.getElementById('pl_q_'+(qi+1));if(nx&&nx.scrollIntoView)nx.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function finishQuiz(){
+  var qz=PL.qz,sec=curSection(),correct=0,picks={};
+  qz.qs.forEach(function(q,qi){picks[qi]=qz.picks[qi];if(qz.picks[qi]===q.answer)correct++;});
+  var passed=qz.qs.length>0&&(correct/qz.qs.length)>=PASS_RATIO;
+  courseProgress()[sec.code]={viewed:true,quizScore:correct,quizTotal:qz.qs.length,passed:passed,attempts:qz.attempt,picks:picks,rv:false};
+  // 이 제출로 모든 섹션 퀴즈가 끝났다면 완료 시각을 바로 기록한다(마지막 "다음"을 누르기 전에 창을 닫아도 완료로 남게)
   if(allSections().every(function(s){return courseProgress()[s.code];})&&!PL.record.courses[PL.equip].completedAt){
     PL.record.courses[PL.equip].completedAt=new Date().toISOString();
   }
+  lsDel(qzKey(qz.code,qz.attempt));
+  qz.final=true;
   saveProgress();
-  renderQuizReview(sec,prog[sec.code]);
+  renderQuiz();
+  var r=document.querySelector('.pl-result');if(r&&r.scrollIntoView)r.scrollIntoView({behavior:'smooth',block:'center'});
 }
-/* 이미 제출한 섹션의 퀴즈를 다시 보여준다 — 어떤 문항을 맞고 틀렸는지 확인용이며 수정은 불가하다 */
-function renderQuizReview(sec,prog){
-  var root=document.getElementById('plRoot');
-  var qs=pickSectionQuiz(quizPoolFor(PL.equip,sec.code),sec);
-  var picks=prog.picks||{};
-  var rows=qs.map(function(q,qi){
-    var pickedIdx=picks[qi];
-    var ok=pickedIdx===q.answer;
-    var choicesHtml=q.choices.map(function(c,idx){
-      var extra='';
-      if(idx===pickedIdx)extra=ok?' pl-correct-choice':' pl-wrong-choice';
-      else if(idx===q.answer&&!ok)extra=' pl-correct-choice';
-      return '<label class="pl-choice'+extra+'"><input type="radio" disabled '+(idx===pickedIdx?'checked':'')+'> '+esc(tx(c))+'</label>';
-    }).join('');
-    return '<div class="pl-qrow '+(ok?'pl-qrow-ok':'pl-qrow-bad')+'">'
-      +'<div class="pl-qtext">'+(qi+1)+'. '+esc(tx(q.q))+' <span class="pl-qmark">'+(ok?pt('markCorrect'):fmtQuizMsg(pt('markWrong'),esc(tx(q.choices[q.answer]))))+'</span></div>'
-      +choicesHtml
-    +'</div>';
-  }).join('');
-  var passed=prog.passed;
-  var msg=passed
-    ?('<div style="color:#4ade9a;font-weight:600;margin-top:10px">✅ '+Number(prog.quizScore)+'/'+Number(prog.quizTotal)+' '+esc(pt('quizPass'))+'</div>')
-    :('<div style="color:#e07070;font-weight:600;margin-top:10px">❌ '+Number(prog.quizScore)+'/'+Number(prog.quizTotal)+' '+esc(fmtQuizMsg(pt('quizFail'),Math.round(PASS_RATIO*100)))+'</div>');
-  root.innerHTML='<div class="pl-layout">'
-    +'<div class="pl-side">'+renderToc()+'</div>'
-    +'<div class="pl-main">'
-      +'<div class="pl-crumb">'+esc(sec.code)+' '+esc(tx(sec.title))+' — '+esc(pt('quizTitle'))+' · '+esc(pt('reviewOnlyLbl'))+'</div>'
-      +'<div class="apf-card">'
-      +rows
-      +msg
-      +'<div class="mfoot"><button class="btn" onclick="PL.mode=\'slide\';PL.li=0;renderViewer()">'+esc(pt('reviewBtn'))+'</button>'
-      +'<button class="btn pri" onclick="advanceSection()">'+esc(pt('nextSectionBtn'))+'</button>'
-      +'</div>'
-      +'</div>'
-    +'</div>'
-  +'</div>';
+function resultPanel(sec,p){
+  if(!p)return '';
+  var left=MAX_ATTEMPTS-(p.attempts||1),btns='',msg;
+  var back='<button class="e-btn" onclick="plRetake('+PL.ci+','+PL.si+')">'+esc(pt('reviewSlidesBtn'))+'</button>';
+  var next='<button class="e-btn'+(p.passed||left<=0?' pri':'')+'" onclick="advanceSection()">'+esc(pt('nextSecLbl'))+' →</button>';
+  if(p.passed){msg=fmt(pt('resPass'),p.quizScore,p.quizTotal);btns=back+next;}
+  else if(left>0){msg=fmt(pt('resFail'),p.quizScore,p.quizTotal,Math.round(PASS_RATIO*100))+' '+fmt(pt('retryLeft'),left);
+    btns='<button class="e-btn pri" onclick="plRetake('+PL.ci+','+PL.si+')">'+esc(pt('retakeBtn'))+'</button>'+next;}
+  else{msg=fmt(pt('resFail'),p.quizScore,p.quizTotal,Math.round(PASS_RATIO*100))+' '+pt('retryNone');btns=back+next;}
+  return '<div class="pl-result '+(p.passed?'ok':'bad')+'"><b>'+esc(pt(p.passed?'stPassed':'stFailed'))+'</b><p>'+esc(msg)+'</p><div class="pl-result-ft">'+btns+'</div></div>';
 }
 
 /* 코스 전체(모든 섹션)의 퀴즈 문항 합산 점수/정답률 — "인증기준 충족" 여부(80% 이상)에 쓰인다 */
 function courseQuizStats(){
   var correct=0,total=0;
   allSections().forEach(function(s){
-    var p=courseProgress()[sectionAt(s.ci,s.si).code];
+    var p=courseProgress()[s.code];
     if(p){correct+=(p.quizScore||0);total+=(p.quizTotal||0);}
   });
   return {correct:correct,total:total,pct:total?Math.round(correct/total*100):0};
 }
 
-/* ── 완료 화면 ── */
+/* ── 완료 화면 + 다음 단계 ── */
 function renderDone(){
   var root=document.getElementById('plRoot');
-  var secs=allSections();
-  var stats=courseQuizStats();
-  var allPassed=stats.total>0&&stats.pct>=80;
+  var secs=allSections(),stats=courseQuizStats();
+  var allPassed=stats.total>0&&stats.pct>=80,pc=passedCount();
   var rows=secs.map(function(s){
-    var sec=sectionAt(s.ci,s.si);
-    var p=courseProgress()[sec.code];
-    return '<tr><td>'+sec.code+'</td><td>'+esc(tx(sec.title))+'</td><td>'+(p?(Number(p.quizScore)+'/'+Number(p.quizTotal)):'-')+'</td><td>'+(p&&p.passed?('<span style="color:#4ade9a">'+esc(pt('passLbl'))+'</span>'):('<span style="color:#e07070">'+esc(pt('failLbl'))+'</span>'))+'</td></tr>';
+    var sec=sectionAt(s.ci,s.si),p=courseProgress()[sec.code];
+    var act=canRetake(p)?'<button class="e-btn sm" onclick="plRetake('+s.ci+','+s.si+')">'+esc(pt('retakeBtn'))+'</button>':'';
+    return '<tr><td class="c">'+esc(sec.code)+'</td><td>'+esc(tx(sec.title))+'</td><td class="c">'+(p?(Number(p.quizScore)+'/'+Number(p.quizTotal)):'-')+'</td>'
+      +'<td class="c">'+(p?Number(p.attempts||1):'-')+'</td><td class="c">'+(p&&p.passed?'<span class="pl-tag ok">'+esc(pt('passLbl'))+'</span>':'<span class="pl-tag bad">'+esc(pt('failLbl'))+'</span>')+'</td><td class="c">'+act+'</td></tr>';
   }).join('');
-  root.innerHTML='<div class="apf-card apf-done">'
-    +'<h1>'+esc(pt('doneTitle'))+'</h1>'
-    +'<p>'+esc(PL.record.name)+' ('+esc(PL.record.org)+') — '+esc(equipmentName(PL.equip,langKey()))+'<br>'+esc(pt('doneMsg1'))+' '+esc(pt('doneMsg2'))+'</p>'
-    +'<div style="margin-top:14px;font-weight:600;color:'+(allPassed?'#4ade9a':'#e07070')+'">'+esc(allPassed?pt('allPassedMsg'):pt('notAllPassedMsg'))+' ('+stats.correct+'/'+stats.total+', '+stats.pct+'%)</div>'
-    +'<table class="dtbl sm" style="margin-top:20px;text-align:left"><thead><tr><th>'+esc(pt('colSection'))+'</th><th>'+esc(pt('colTitle'))+'</th><th>'+esc(pt('colScore'))+'</th><th>'+esc(pt('colResult'))+'</th></tr></thead><tbody>'+rows+'</tbody></table>'
-    +'<div style="margin-top:16px"><button class="btn" onclick="PL.mode=\'pick\';renderPick()">'+esc(pt('endLearningBtn'))+'</button></div>'
+  var next=allPassed
+    ?'<div class="pl-next ok"><div><b>'+esc(pt('nextStepTitle'))+'</b><p>'+esc(pt('nextStepPass'))+'</p></div><a class="e-btn pri lg" href="exam.html?eq='+encodeURIComponent(PL.equip)+'">'+esc(pt('goExamBtn'))+' →</a></div>'
+    :'<div class="pl-next"><div><b>'+esc(pt('nextStepTitle'))+'</b><p>'+esc(pt('nextStepFail'))+'</p></div><a class="e-btn" href="exam.html?eq='+encodeURIComponent(PL.equip)+'">'+esc(pt('goExamBtn'))+'</a></div>';
+  root.innerHTML='<div class="pl-done">'
+    +'<div class="pl-done-hd">'+ringSvg(Math.round(pc/secs.length*100),96)+'<div><h1>'+esc(pt('doneTitle'))+'</h1>'
+    +'<p>'+esc(PL.record.name)+' ('+esc(PL.record.org)+'), '+esc(equipmentName(PL.equip,langKey()))+'</p>'
+    +'<p class="pl-done-st '+(allPassed?'ok':'bad')+'">'+esc(allPassed?pt('allPassedMsg'):pt('notAllPassedMsg'))+' ('+stats.correct+'/'+stats.total+', '+stats.pct+'%)</p></div></div>'
+    +next
+    +'<div class="pl-tbl-wrap"><table class="pl-tbl"><thead><tr><th>'+esc(pt('colSection'))+'</th><th>'+esc(pt('colTitle'))+'</th><th>'+esc(pt('colScore'))+'</th><th>'+esc(pt('colAttempts'))+'</th><th>'+esc(pt('colResult'))+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    +'<div class="pl-done-ft"><button class="e-btn" onclick="renderPick()">'+esc(pt('endLearningBtn'))+'</button></div>'
   +'</div>';
 }
 
 document.addEventListener('DOMContentLoaded',function(){
-  initTheme();
-  renderLangSelect();
-  document.getElementById('pageTitle').textContent=pt('pageTitle');
-  document.getElementById('langLabelText').textContent=pt('langLabel');
+  document.documentElement.setAttribute('data-theme','light');
   var params=new URLSearchParams(location.search);
   var eqParam=params.get('eq');
   var allowed=eqParam?eqParam.split(',').map(function(s){return s.trim();}).filter(function(id){return equipmentById(id)&&COURSE_DATA[id]&&COURSE_DATA[id].chapters;}):[];
   PL.allowedEquip=allowed.length?allowed:null;
+  PL.mode='load';
+  document.getElementById('plRoot').innerHTML='<div class="pl-loading"><img src="Images/spinner.svg" width="40" height="40" alt=""></div>';
   // 로그인 상태(이름·소속)를 받은 뒤에 시작한다. 로그인 안 했으면 nginx 가 이 화면 전에 로그인으로 보낸다.
   EDU.onReady(function(){
-    if(allowed.length===1)enterEquip(allowed[0]);
-    else renderPick();
+    if(allowed.length===1){enterEquip(allowed[0]);return;}
+    fetchLearner({},function(found){PL.record=found;renderPick();});
   });
 });

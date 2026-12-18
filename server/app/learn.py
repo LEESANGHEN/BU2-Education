@@ -67,13 +67,16 @@ def _clean_progress(p) -> Optional[dict]:
             picks[_s(k, 5)] = _i(p["picks"][k], 0, 20)
     return {"viewed": bool(p.get("viewed")), "quizScore": score, "quizTotal": total,
             "passed": total > 0 and score / total >= PASS_RATIO,  # 합격은 점수로 다시 계산
-            "attempts": _i(p.get("attempts"), 0, 50), "picks": picks}
+            "attempts": _i(p.get("attempts"), 0, 50), "picks": picks, "rv": bool(p.get("rv"))}
 
 def _clean_course(c) -> dict:
     c = c if isinstance(c, dict) else {}
     out = {"progress": {}, "startedAt": _s(c.get("startedAt"), 40)}
     if c.get("completedAt"):
         out["completedAt"] = _s(c["completedAt"], 40)
+    last = c.get("last")
+    if isinstance(last, dict) and CODE_RE.match(str(last.get("code", ""))):
+        out["last"] = {"code": str(last["code"]), "li": _i(last.get("li"), 0, 500)}
     prog = c.get("progress") if isinstance(c.get("progress"), dict) else {}
     for code in list(prog)[:60]:
         if CODE_RE.match(code):
@@ -88,6 +91,22 @@ def _clean_record(rec: dict) -> dict:
             "startedAt": _s(rec.get("startedAt"), 40),
             "courses": {eq: _clean_course(courses[eq]) for eq in list(courses)[:10] if EQUIP_RE.match(eq)}}
 
+MAX_ATTEMPTS = 3  # 섹션 퀴즈 응시 횟수(첫 응시 포함), prelearn.js 와 같은 값
+
+def _merge_prog(o, i):
+    """제출한 섹션 결과는 그대로 둔다. 예외는 미통과 섹션의 재응시 하나뿐:
+    슬라이드를 끝까지 다시 봤다는 표시(rv)가 먼저 저장돼 있고, 응시 횟수가 정확히 1 늘었고, 한도 안일 때만 새 결과를 받는다."""
+    if not o:
+        return i
+    if not i or o.get("passed"):
+        return o
+    oa, ia = o.get("attempts") or 1, i.get("attempts") or 1
+    if o.get("rv") and ia == oa + 1 and ia <= MAX_ATTEMPTS:
+        return {**i, "rv": False}
+    if i.get("rv") and ia == oa and oa < MAX_ATTEMPTS:
+        return {**o, "rv": True}
+    return o
+
 def _merge(ex: dict, inc: dict) -> dict:
     """이미 제출한 섹션 결과와 시작·완료 시각은 어떤 요청으로도 바뀌지 않는다(두 탭에서 따로 제출해 덮어쓰기·재응시 방지)."""
     out = dict(ex)
@@ -99,9 +118,12 @@ def _merge(ex: dict, inc: dict) -> dict:
         if not oc:
             courses[eq] = ic
             continue
-        prog = dict((ic or {}).get("progress", {}))
-        prog.update(oc.get("progress", {}))  # 기존 제출 결과 우선
+        ip, op = (ic or {}).get("progress", {}), oc.get("progress", {})
+        prog = {code: _merge_prog(op.get(code), ip.get(code)) for code in set(op) | set(ip)}
         course = {"progress": prog, "startedAt": oc.get("startedAt") or (ic or {}).get("startedAt", "")}
+        last = (ic or {}).get("last") or oc.get("last")
+        if last:
+            course["last"] = last
         done = oc.get("completedAt") or (ic or {}).get("completedAt")
         if done:
             course["completedAt"] = done
