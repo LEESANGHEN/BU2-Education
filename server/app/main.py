@@ -71,34 +71,52 @@ def _plain(s: str, n: int) -> str:
     s = _MD.sub("", " ".join(s.split())).replace("://", " ")  # 주소가 자동 링크로 바뀌지 않게
     return s[:n] or "-"
 
-def signup_card(name: str, org: str, pending: int) -> dict:
-    kst = (now_utc() + dt.timedelta(hours=9)).strftime("%Y-%m-%d %H:%M")
+def teams_card(title: str, facts: list, button: str, path: str, text: str = "") -> dict:
+    body = [{"type": "TextBlock", "text": title, "weight": "Bolder", "size": "Medium", "wrap": True},
+            {"type": "FactSet", "facts": [{"title": k, "value": v} for k, v in facts]}]
+    if text:
+        body.append({"type": "TextBlock", "text": text, "wrap": True, "spacing": "Medium"})
     return {"type": "message", "attachments": [{
         "contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None,
-        "content": {
-            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
-            "type": "AdaptiveCard", "version": "1.4",
-            "body": [
-                {"type": "TextBlock", "text": "교육센터 가입 신청이 들어왔습니다", "weight": "Bolder", "size": "Medium", "wrap": True},
-                {"type": "FactSet", "facts": [
-                    {"title": "이름", "value": _plain(name, 60)},
-                    {"title": "소속", "value": _plain(org, 100)},
-                    {"title": "신청 시각", "value": kst + " (KST)"},
-                    {"title": "승인 대기", "value": f"{pending}건"},
-                ]},
-            ],
-            "actions": [{"type": "Action.OpenUrl", "title": "가입 승인 화면 열기", "url": PUBLIC_URL + "/manage.html"}],
-        }}]}
+        "content": {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                    "type": "AdaptiveCard", "version": "1.4", "body": body,
+                    "actions": [{"type": "Action.OpenUrl", "title": button, "url": PUBLIC_URL + path}]}}]}
+
+def _kst() -> str:
+    return (now_utc() + dt.timedelta(hours=9)).strftime("%Y-%m-%d %H:%M") + " (KST)"
+
+def signup_card(name: str, org: str, pending: int) -> dict:
+    return teams_card("교육센터 가입 신청이 들어왔습니다",
+                      [("이름", _plain(name, 60)), ("소속", _plain(org, 100)), ("신청 시각", _kst()), ("승인 대기", f"{pending}건")],
+                      "가입 승인 화면 열기", "/manage.html")
 
 def notify_signup(name: str, org: str):
     if not TEAMS_WEBHOOK:
         return
+    pending = db.q1("SELECT COUNT(*) n FROM users WHERE kind='external' AND status='pending'")["n"]
+    _send_card("signup", signup_card(name, org, pending))
+
+
+def _send_card(kind: str, card: dict):
+    if not TEAMS_WEBHOOK:
+        return
     try:
-        pending = db.q1("SELECT COUNT(*) n FROM users WHERE kind='external' AND status='pending'")["n"]
-        code = post_webhook(TEAMS_WEBHOOK, signup_card(name, org, pending))
-        print(f"teams_notify ok status={code}", flush=True)
-    except Exception as e:  # 알림이 실패해도 가입은 그대로 둔다
-        print(f"teams_notify fail {type(e).__name__}", flush=True)
+        code = post_webhook(TEAMS_WEBHOOK, card)
+        print(f"teams_notify {kind} ok status={code}", flush=True)
+    except Exception as e:  # 알림이 실패해도 접수는 그대로 둔다
+        print(f"teams_notify {kind} fail {type(e).__name__}", flush=True)
+
+INQ_CATS = {"signup": "가입·승인", "schedule": "교육 일정", "exam": "평가·이수증", "material": "자료 오류", "etc": "기타"}
+INQ_EQUIPS = {"", "smtv", "nbga", "qpm", "fcb3d"}
+INQ_LIMIT_PER_HOUR = 5
+
+def notify_inquiry(cat: str, equip: str, name: str, org: str, message: str, open_n: int):
+    facts = [("분류", INQ_CATS.get(cat, cat)), ("이름", _plain(name, 60)), ("소속", _plain(org, 100) if org else "-")]
+    if equip:
+        facts.append(("설비", "iSIS-" + equip.upper()))
+    facts += [("접수 시각", _kst()), ("답변 대기", f"{open_n}건")]
+    msg = _plain(message, 300) + ("…" if len(message) > 300 else "")
+    _send_card("inquiry", teams_card("교육센터 문의가 들어왔습니다", facts, "문의 화면 열기", "/manage.html#inquiries", msg))
 
 
 # ── 공통 ──
@@ -218,6 +236,19 @@ class SignupIn(BaseModel):
     email: str
     org: str
     password: str
+
+class InquiryIn(BaseModel):
+    category: str
+    equip: str = ""
+    message: str
+    name: str = ""
+    email: str = ""
+    org: str = ""
+    lang: str = ""
+    website: str = ""   # 사람 눈에 안 보이는 칸: 채워져 오면 자동 입력으로 보고 조용히 버린다
+
+class InqStatusIn(BaseModel):
+    status: str
 
 class LoginIn(BaseModel):
     email: str
@@ -600,3 +631,59 @@ def admin_reset_pw(uid: int, req: Request, a=Depends(need_admin)):
 def admin_audit(a=Depends(need_admin)):
     rows = db.q("SELECT at,actor,action,target,detail,ip FROM audit ORDER BY id DESC LIMIT 300")
     return {"items": [dict(r) for r in rows]}
+
+
+# ── 문의 ──
+@app.post("/api/inquiry")
+def inquiry(body: InquiryIn, req: Request, bg: BackgroundTasks):
+    if body.website.strip():
+        return {"ok": True}
+    if body.category not in INQ_CATS:
+        err(400, "category_invalid")
+    equip = body.equip.strip().lower()
+    if equip not in INQ_EQUIPS:
+        err(400, "equip_invalid")
+    msg = body.message.strip()
+    if not (5 <= len(msg) <= 3000):
+        err(400, "message_length")
+    u = current_user(req)
+    if u:
+        name, email, org = u["name"], u["email"], u["org"]
+    else:
+        name, email, org = body.name.strip(), body.email.strip().lower(), body.org.strip()
+        if not (1 <= len(name) <= 60):
+            err(400, "name_required")
+        if not EMAIL_RE.match(email):
+            err(400, "email_invalid")
+        org = org[:100]
+    ip = client_ip(req)
+    n = db.q1("SELECT COUNT(*) n FROM inquiries WHERE ip=? AND created_at > datetime('now','-1 hour')", (ip,))["n"]
+    if n >= INQ_LIMIT_PER_HOUR:
+        err(429, "too_many")
+    with db.tx() as c:
+        c.execute("INSERT INTO inquiries(category,equip,message,name,email,org,user_id,lang,ip) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (body.category, equip, msg, name, email, org, u["id"] if u else None, body.lang[:10], ip))
+    open_n = db.q1("SELECT COUNT(*) n FROM inquiries WHERE status='open'")["n"]
+    if TEAMS_WEBHOOK:
+        bg.add_task(notify_inquiry, body.category, equip, name, org, msg, open_n)
+    return {"ok": True}
+
+@app.get("/api/admin/inquiries")
+def admin_inquiries(a=Depends(need_admin)):
+    items = [dict(r) for r in db.q("SELECT id,created_at,category,equip,message,name,email,org,lang,status,done_at,done_by "
+                                    "FROM inquiries ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 500")]
+    return {"items": items, "open": sum(1 for i in items if i["status"] == "open")}
+
+@app.post("/api/admin/inquiries/{iid}/status")
+def admin_inquiry_status(iid: int, body: InqStatusIn, req: Request, a=Depends(need_admin)):
+    if body.status not in ("open", "done"):
+        err(400, "status_invalid")
+    with db.tx() as c:
+        if not c.execute("SELECT id FROM inquiries WHERE id=?", (iid,)).fetchone():
+            err(404, "not_found")
+        if body.status == "done":
+            c.execute("UPDATE inquiries SET status='done',done_at=datetime('now'),done_by=? WHERE id=?", (a["email"], iid))
+        else:
+            c.execute("UPDATE inquiries SET status='open',done_at=NULL,done_by=NULL WHERE id=?", (iid,))
+        db.audit(c, a["email"], "inquiry_" + body.status, str(iid), "", client_ip(req))
+    return {"ok": True}

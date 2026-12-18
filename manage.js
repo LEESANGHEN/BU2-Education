@@ -3,7 +3,8 @@
    외부 교육생 가입을 승인하면서 열람 기간(시작일~종료일)을 정한다. 기간이 끝나면 자동으로 막힌다.
    참고한 패턴: GitHub 조직 초대 승인 목록, Slack 가입 요청 승인(대기 건수 배지 + 한 줄 처리)
 ═══════════════════════════════════════════ */
-var AM={tab:'pending',items:[],pending:0,audit:null};
+var AM={tab:location.hash==='#inquiries'?'inquiries':'pending',items:[],pending:0,audit:null,inq:null,inqOpen:0};
+var AM_CAT={signup:'가입·승인',schedule:'교육 일정',exam:'평가·이수증',material:'자료 오류',etc:'기타'};
 var AM_ST={pending:['승인 대기','warn'],approved:['승인됨','ok'],rejected:['거절','bad'],disabled:['사용 중지','']};
 function amDate(s){return s?String(s).slice(0,10):'';}
 function amToday(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
@@ -36,13 +37,16 @@ function amRender(){
   var ext=AM.items.filter(function(u){return u.kind==='external';});
   var groups={pending:[],approved:[],closed:[],staff:AM.items.filter(function(u){return u.kind==='internal';})};
   ext.forEach(function(u){if(u.status==='pending')groups.pending.push(u);else if(u.status==='approved')groups.approved.push(u);else groups.closed.push(u);});
-  var names={pending:'승인 대기',approved:'승인됨',closed:'거절·중지',staff:'직원',audit:'처리 기록'};
-  var tabs=['pending','approved','closed','staff','audit'].map(function(t){
-    var c=t==='audit'?'':'<span class="cnt">'+groups[t].length+'</span>';
+  var names={pending:'승인 대기',approved:'승인됨',closed:'거절·중지',staff:'직원',inquiries:'문의',audit:'처리 기록'};
+  var tabs=['pending','approved','closed','staff','inquiries','audit'].map(function(t){
+    var c=t==='audit'?'':'<span class="cnt">'+(t==='inquiries'?AM.inqOpen:groups[t].length)+'</span>';
     return '<button class="e-tab'+(AM.tab===t?' on':'')+'" onclick="amTab(\''+t+'\')">'+names[t]+c+'</button>';
   }).join('');
   var body;
-  if(AM.tab==='audit'){
+  if(AM.tab==='inquiries'){
+    body=AM.inq?(AM.inq.length?'<div class="a-inq">'+AM.inq.map(amInqRow).join('')+'</div>':'<div class="m-empty">받은 문의가 없습니다.</div>')
+      :'<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
+  }else if(AM.tab==='audit'){
     var rows=(AM.audit||[]).map(function(a){return '<tr><td style="white-space:nowrap;font-size:13px">'+eesc(a.at)+'</td><td>'+eesc(a.actor)+'</td><td>'+eesc(a.action)+'</td><td>'+eesc(a.target)+'</td><td>'+eesc(a.detail)+'</td><td style="font-size:12px;color:var(--e-tx3)">'+eesc(a.ip||'')+'</td></tr>';}).join('');
     body=AM.audit?'<table class="a-table"><thead><tr><th>시각(UTC)</th><th>처리자</th><th>작업</th><th>대상</th><th>내용</th><th>IP</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="m-empty">기록이 없습니다.</td></tr>')+'</tbody></table>'
       :'<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
@@ -60,9 +64,28 @@ function amRender(){
     +'<div class="m-bar"><div class="e-wrap m-bar-in"><div class="e-tabs">'+tabs+'</div><button class="e-btn sm" style="margin-left:auto" onclick="amLoad()">새로고침</button></div></div>'
     +'<div class="e-wrap m-body">'+body+'</div>';
 }
-function amTab(t){AM.tab=t;if(t==='audit'&&!AM.audit)eduApi('/api/admin/audit').then(function(d){AM.audit=d.items;amRender();});amRender();}
+/* 문의: 받은편지함처럼 한 건씩 카드. 답장은 담당자 Outlook(메일 앱)으로 연다 */
+function amKst(s){if(!s)return '';var d=new Date(String(s).replace(' ','T')+'Z');if(isNaN(d))return s;d=new Date(d.getTime()+9*3600e3);return d.toISOString().slice(0,16).replace('T',' ');}
+function amInqRow(q){
+  var subj='[BU2 교육센터] 문의 답변: '+(AM_CAT[q.category]||q.category);
+  var body='\n\n----- 받은 문의 ('+amKst(q.created_at)+' KST) -----\n'+q.message;
+  var mail='mailto:'+encodeURIComponent(q.email)+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(body);
+  var done=q.status==='done';
+  return '<article class="a-q'+(done?' done':'')+'"><div class="a-q-hd"><div><span class="e-badge '+(done?'ok':'warn')+'">'+(done?'답변 완료':'답변 대기')+'</span> '
+      +'<span class="e-badge">'+eesc(AM_CAT[q.category]||q.category)+'</span>'+(q.equip?' <span class="e-badge">iSIS-'+eesc(q.equip.toUpperCase())+'</span>':'')+'</div>'
+      +'<time>'+eesc(amKst(q.created_at))+' KST</time></div>'
+    +'<div class="a-q-who"><b>'+eesc(q.name)+'</b> <span>'+eesc(q.email)+(q.org?' · '+eesc(q.org):'')+(q.lang?' · '+eesc(q.lang):'')+'</span></div>'
+    +'<p class="a-q-msg">'+eesc(q.message)+'</p>'
+    +'<div class="a-acts" style="justify-content:flex-start"><a class="e-btn sm pri" href="'+mail+'">메일로 답장</a>'
+      +(done?'<button class="e-btn sm" onclick="amInqSet('+q.id+',\'open\')">다시 열기</button>':'<button class="e-btn sm" onclick="amInqSet('+q.id+',\'done\')">답변 완료로 표시</button>')
+      +(done&&q.done_by?'<span class="a-q-by">'+eesc(q.done_by)+' · '+eesc(amKst(q.done_at))+'</span>':'')+'</div></article>';
+}
+function amInqLoad(){return eduApi('/api/admin/inquiries').then(function(d){AM.inq=d.items;AM.inqOpen=d.open;amRender();});}
+function amInqSet(id,st){eduApi('/api/admin/inquiries/'+id+'/status',{status:st}).then(amInqLoad);}
+function amTab(t){AM.tab=t;history.replaceState(null,'',t==='inquiries'?'#inquiries':location.pathname);if(t==='audit'&&!AM.audit)eduApi('/api/admin/audit').then(function(d){AM.audit=d.items;amRender();});amRender();}
 function amLoad(){
   AM.audit=null;
+  amInqLoad().catch(function(){});
   eduApi('/api/admin/users').then(function(d){AM.items=d.items;AM.pending=d.pending;amRender();if(AM.tab==='audit')amTab('audit');},function(e){
     document.getElementById('amRoot').innerHTML='<div class="e-wrap m-body"><div class="e-msg err">'+(e.code==='admin_only'?'관리자로 지정된 계정만 쓸 수 있는 화면입니다.':'목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.')+'</div></div>';
   });

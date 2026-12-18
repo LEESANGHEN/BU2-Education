@@ -1,4 +1,4 @@
-"""SQLite 저장소. 사용자·세션·로그인 실패·학습 진도·감사 기록."""
+"""SQLite 저장소. 사용자·세션·로그인 실패·학습 진도·문의·감사 기록."""
 import sqlite3, os, threading
 from contextlib import contextmanager
 
@@ -45,6 +45,22 @@ CREATE TABLE IF NOT EXISTS progress(
   seen TEXT NOT NULL DEFAULT '',   -- 본 쪽 번호 비트맵(16진수)
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY(user_id, doc, lang)
+);
+CREATE TABLE IF NOT EXISTS inquiries(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  category TEXT NOT NULL,
+  equip TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  org TEXT NOT NULL DEFAULT '',
+  user_id INTEGER,
+  lang TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','done')),
+  done_at TEXT,
+  done_by TEXT,
+  ip TEXT
 );
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT,

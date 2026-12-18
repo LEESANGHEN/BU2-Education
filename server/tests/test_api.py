@@ -297,3 +297,59 @@ def test_ms_external_email_conflict(client, ms):
     ms["claims"] = {"aud": "cid-1", "tid": "tid-1", "nonce": q["nonce"], "exp": 9e9, "email": "kim@intekplus.com"}
     r = client.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
     assert "ms_error=email_conflict" in r.headers["location"]
+
+
+# ── 문의 ──
+def inq(c, **kw):
+    b = {"category": "signup", "equip": "smtv", "message": "승인은 언제 되나요?", "name": "Lan", "email": "lan@vn.example", "org": "VN"}
+    b.update(kw)
+    return J(c, "/api/inquiry", b)
+
+def test_inquiry_guest_and_admin_flow(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(main, "TEAMS_WEBHOOK", "https://hook.example/x")
+    monkeypatch.setattr(main, "post_webhook", lambda url, p: sent.append(p) or 202)
+    assert inq(client).json() == {"ok": True}
+    card = sent[0]["attachments"][0]["content"]
+    facts = {f["title"]: f["value"] for f in card["body"][1]["facts"]}
+    assert facts["분류"] == "가입·승인" and facts["설비"] == "iSIS-SMTV" and facts["답변 대기"] == "1건"
+    assert card["actions"][0]["url"].endswith("/manage.html#inquiries")
+    assert "lan@vn.example" not in json.dumps(sent[0])
+    admin = TestClient(main.app); staff(admin)
+    d = admin.get("/api/admin/inquiries").json()
+    assert d["open"] == 1 and d["items"][0]["email"] == "lan@vn.example"
+    iid = d["items"][0]["id"]
+    assert J(admin, f"/api/admin/inquiries/{iid}/status", {"status": "done"}).status_code == 200
+    assert admin.get("/api/admin/inquiries").json()["open"] == 0
+    assert client.get("/api/admin/inquiries").status_code == 401
+
+def test_inquiry_validation_and_honeypot(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(main, "TEAMS_WEBHOOK", "https://hook.example/x")
+    monkeypatch.setattr(main, "post_webhook", lambda url, p: sent.append(p) or 202)
+    assert inq(client, category="spam").json()["detail"] == "category_invalid"
+    assert inq(client, equip="zzz").json()["detail"] == "equip_invalid"
+    assert inq(client, message="hi").json()["detail"] == "message_length"
+    assert inq(client, email="nope").json()["detail"] == "email_invalid"
+    assert inq(client, name="").json()["detail"] == "name_required"
+    assert inq(client, website="http://spam").json() == {"ok": True}
+    assert sent == []
+    admin = TestClient(main.app); staff(admin)
+    assert admin.get("/api/admin/inquiries").json()["items"] == []
+
+def test_inquiry_logged_in_uses_account(client):
+    staff(client, "kim@intekplus.com")
+    assert inq(client, name="", email="", org="").status_code == 200
+    admin = TestClient(main.app); staff(admin)
+    it = admin.get("/api/admin/inquiries").json()["items"][0]
+    assert it["email"] == "kim@intekplus.com" and it["org"] == "INTEKPLUS"
+
+def test_inquiry_rate_limit(client):
+    for i in range(5):
+        assert inq(client, message=f"질문 {i} 입니다").status_code == 200
+    assert inq(client).status_code == 429
+
+def test_inquiry_needs_same_origin(client):
+    r = client.post("/api/inquiry", json={"category": "etc", "message": "hello there", "name": "a", "email": "a@b.co"},
+                    headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403

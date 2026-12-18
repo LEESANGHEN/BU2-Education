@@ -13,11 +13,12 @@ ko:{
   levelsT:'교육 단계',levelsP:'교육은 L1, L2, L3 세 단계로 진행되며, 단계별 평가를 통과해야 다음 단계로 올라갑니다.',
   l1t:'기본 이해 및 기본 조작 (Operator)',l1d:'설비 구성과 검사 원리를 이해하고, 설비 기동·정지, 프로그램 조작, 기본 알람 확인과 리셋을 수행합니다. 필기평가와 실기평가로 확인합니다.',l1u:'교육 기간 4~7일',
   l2t:'독립 운영 및 기본 유지보수 (Field Engineer)',l2d:'정기 점검과 소모품 교체, 알람 원인 분석과 1차 조치, Recipe Vision Parameter 기본 수정을 독립적으로 수행합니다.',l2u:'교육 기간 2~3주',
-  l3t:'전문 엔지니어 / 트레이너 (Technical Advanced Engineer)',l3d:'고급 트러블슈팅, 광학 모듈 튜닝, 신규 Recipe 개발과 근본원인 분석, 다른 엔지니어 교육까지 수행합니다.',l3u:'방문 3주 이상 · 귀임 후 3개월 Follow-Up',
+  l3t:'전문 엔지니어 / 트레이너 (Technical Advanced Engineer)',l3d:'고급 트러블슈팅, 광학 모듈 튜닝, 신규 Recipe 개발과 근본원인 분석, 다른 엔지니어 교육까지 수행합니다.',l3u:'방문 3주 이상, 귀임 후 3개월 Follow-Up',
   stepsT:'교육 진행 절차',stepsP:'회원가입부터 이수증 발급까지 다섯 단계로 진행됩니다.',
   st1:'회원가입',st1d:'이름, 이메일, 소속을 적어 가입을 신청합니다.',st2:'승인',st2d:'교육 담당자가 확인하고 교육 기간을 정해 승인합니다.',st3:'사전학습',st3d:'로그인해 자료를 보고 퀴즈를 풉니다.',st4:'방문 교육·평가',st4d:'본사에서 교육을 받고 필기·실기평가를 봅니다.',st5:'이수증',st5d:'단계 승인 후 이수증이 발급됩니다.',
   contactT:'교육 문의',contactP:'교육 일정, 가입 승인, 평가 결과 등은 BU2 기술운영1그룹 교육 담당자에게 문의해 주세요.',
-  foot:'BU2 기술운영1그룹 · 교육 담당'
+  foot:'BU2 기술운영1그룹 교육 담당',
+  statEq:'교육 설비',statLv:'단계별 과정',statLang:'화면 언어',more:'자세히 보기',pathMore:'단계별 평가 기준과 이수증 안내 보기'
 },
 en:{
   eyebrow:'BU2 FCBGA Substrate Inspection Equipment',h1:'Equipment training,\nall in one place',lead:'L1 · L2 · L3 training, pre-learning before your visit, written exams, and materials in one place. Materials are available to approved trainees only.',
@@ -31,7 +32,8 @@ en:{
   stepsT:'How it works',stepsP:'Five steps from sign-up to certificate.',
   st1:'Sign up',st1d:'Request access with your name, email, and organization.',st2:'Approval',st2d:'The coordinator reviews and approves your training period.',st3:'Pre-Learning',st3d:'Log in, study the materials, and take quizzes.',st4:'On-site training',st4d:'Train at HQ and take written and practical assessments.',st5:'Certificate',st5d:'A certificate is issued after level approval.',
   contactT:'Contact',contactP:'For schedules, sign-up approval, or results, please contact the BU2 Technical Operations Group 1 training coordinator.',
-  foot:'BU2 Technical Operations Group 1 · Training Coordinator'
+  foot:'BU2 Technical Operations Group 1 · Training Coordinator',
+  statEq:'Equipment',statLv:'Training levels',statLang:'Languages',more:'Learn more',pathMore:'See assessment criteria and certificates'
 },
 'zh-CN':{
   eyebrow:'BU2 FCBGA Substrate检测设备',h1:'设备培训\n一站式完成',lead:'L1 · L2 · L3分级培训、到访前预学习、笔试评估和培训资料集中在一处。培训资料仅限已获批准的学员查看。',
@@ -45,7 +47,8 @@ en:{
   stepsT:'培训流程',stepsP:'从注册到颁发证书共五个步骤。',
   st1:'注册',st1d:'填写姓名、邮箱和所属公司申请注册。',st2:'审批',st2d:'培训负责人审核并设定培训期间后批准。',st3:'预学习',st3d:'登录后学习资料并完成测验。',st4:'到访培训·评估',st4d:'在总部接受培训并参加笔试和实操评估。',st5:'结业证书',st5d:'阶段批准后颁发结业证书。',
   contactT:'培训咨询',contactP:'培训日程、注册审批、评估结果等，请咨询BU2技术运营1组培训负责人。',
-  foot:'BU2 技术运营1组 · 培训负责人'
+  foot:'BU2 技术运营1组 · 培训负责人',
+  statEq:'培训设备',statLv:'分阶段课程',statLang:'界面语言',more:'了解详情',pathMore:'查看各阶段评估标准与证书说明'
 },
 'zh-TW':{
   eyebrow:'BU2 FCBGA Substrate檢測設備',h1:'設備教育\n一站式完成',lead:'L1 · L2 · L3分級教育、到訪前事前學習、筆試評估與教育資料集中在一處。教育資料僅限已核准的學員查看。',
@@ -59,7 +62,8 @@ en:{
   stepsT:'教育流程',stepsP:'從註冊到核發證書共五個步驟。',
   st1:'註冊',st1d:'填寫姓名、電子郵件與所屬公司申請註冊。',st2:'核准',st2d:'教育負責人審核並設定教育期間後核准。',st3:'事前學習',st3d:'登入後學習資料並完成測驗。',st4:'到訪教育·評估',st4d:'在總部接受教育並參加筆試與實作評估。',st5:'結業證書',st5d:'階段核准後核發結業證書。',
   contactT:'教育諮詢',contactP:'教育日程、註冊核准、評估結果等，請洽BU2技術營運1組教育負責人。',
-  foot:'BU2 技術營運1組 · 教育負責人'
+  foot:'BU2 技術營運1組 · 教育負責人',
+  statEq:'教育設備',statLv:'分階段課程',statLang:'介面語言',more:'了解詳情',pathMore:'查看各階段評估標準與證書說明'
 },
 ja:{
   eyebrow:'BU2 FCBGA Substrate検査装置',h1:'設備教育を\nひとつの場所で',lead:'L1 · L2 · L3の段階別教育、訪問前の事前学習、筆記試験、教育資料をまとめて利用できます。教育資料は承認された受講者のみ閲覧できます。',
@@ -73,7 +77,8 @@ ja:{
   stepsT:'教育の流れ',stepsP:'会員登録から修了証の発行まで5つのステップで進みます。',
   st1:'会員登録',st1d:'氏名、メールアドレス、所属を入力して登録を申請します。',st2:'承認',st2d:'教育担当者が確認し、教育期間を決めて承認します。',st3:'事前学習',st3d:'ログインして資料を学習し、クイズに回答します。',st4:'訪問教育・評価',st4d:'本社で教育を受け、筆記・実技評価を受けます。',st5:'修了証',st5d:'段階の承認後に修了証が発行されます。',
   contactT:'教育のお問い合わせ',contactP:'教育日程、登録承認、評価結果などは、BU2技術運営1グループの教育担当者までお問い合わせください。',
-  foot:'BU2 技術運営1グループ · 教育担当'
+  foot:'BU2 技術運営1グループ · 教育担当',
+  statEq:'教育設備',statLv:'レベル別コース',statLang:'表示言語',more:'詳しく見る',pathMore:'レベル別の評価基準と修了証の案内を見る'
 },
 vi:{
   eyebrow:'Thiết bị kiểm tra Substrate FCBGA BU2',h1:'Đào tạo thiết bị,\ntất cả trong một',lead:'Đào tạo theo cấp L1 · L2 · L3, học trước khi đến, thi viết và tài liệu ở cùng một nơi. Tài liệu chỉ dành cho học viên đã được phê duyệt.',
@@ -87,7 +92,8 @@ vi:{
   stepsT:'Quy trình đào tạo',stepsP:'Năm bước từ đăng ký đến cấp chứng nhận.',
   st1:'Đăng ký',st1d:'Gửi yêu cầu với họ tên, email và đơn vị.',st2:'Phê duyệt',st2d:'Người phụ trách xem xét và phê duyệt thời gian đào tạo.',st3:'Học trước',st3d:'Đăng nhập, học tài liệu và làm bài trắc nghiệm.',st4:'Đào tạo tại chỗ',st4d:'Đào tạo tại trụ sở và làm bài đánh giá viết, thực hành.',st5:'Chứng nhận',st5d:'Cấp chứng nhận sau khi phê duyệt cấp độ.',
   contactT:'Liên hệ',contactP:'Về lịch đào tạo, phê duyệt đăng ký hoặc kết quả đánh giá, vui lòng liên hệ người phụ trách đào tạo của BU2 Technical Operations Group 1.',
-  foot:'BU2 Technical Operations Group 1 · Phụ trách đào tạo'
+  foot:'BU2 Technical Operations Group 1 · Phụ trách đào tạo',
+  statEq:'Thiết bị',statLv:'Cấp độ đào tạo',statLang:'Ngôn ngữ',more:'Xem chi tiết',pathMore:'Xem tiêu chí đánh giá và chứng nhận'
 }
 };
 function ptx(k){var l=getLang();var d=PT_I18N[l]&&PT_I18N[l][k];return d!==undefined?d:PT_I18N.ko[k];}
@@ -109,61 +115,67 @@ function ptGoLocked(href){
   eduOpenLogin('ext',et('needLogin'),'info');
 }
 
+var PT_ICON={
+  pre:'<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h5a2 2 0 012 2V16a1.6 1.6 0 00-1.6-1.6H3zM17 4.5h-5a2 2 0 00-2 2V16a1.6 1.6 0 011.6-1.6H17z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+  exam:'<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 8l1.5 1.5L11 7M7 13h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  mat:'<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h7l3 3v11H5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 3v3h3M8 10h4M8 13h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  arrow:'<svg class="pt-arr" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+/* 설비 카드: 배지와 단추가 같은 말을 두 번 하던 것을 없애고, 열 수 있는 학습만 한 줄씩(Vercel·Linear 의 목록형 링크) */
 function ptCard(e){
-  function tag(on,label){return on?'<span class="e-badge pri">'+esc(label)+'</span>':'';}
-  function btn(on,label,href){return on?'<button class="e-btn sm" onclick="ptGoLocked(\''+href+'\')">'+esc(label)+'</button>':'';}
-  return '<div class="e-card">'
-    +'<div class="e-card-img"><img src="'+e.img+'" alt="'+esc(e.name)+'" loading="lazy"></div>'
-    +'<div class="e-card-bd"><h3>'+esc(e.name)+'</h3>'
-      +'<div style="display:flex;gap:6px;flex-wrap:wrap">'+tag(e.pre,ptx('tagPre'))+tag(e.exam,ptx('tagExam'))+tag(e.mat,ptx('tagMat'))+'</div>'
-      +'<div class="e-card-act">'+btn(e.pre,ptx('btnPre'),'prelearn.html?eq='+e.id)+btn(e.exam,ptx('btnExam'),'exam.html?eq='+e.id)+btn(e.mat,ptx('btnMat'),'materials.html#equip')+'</div>'
-    +'</div></div>';
+  function row(on,icon,label,href){return on?'<button class="pt-row" onclick="ptGoLocked(\''+href+'\')">'+PT_ICON[icon]+'<span>'+esc(label)+'</span>'+(EDU.ok()?'':'<svg class="pt-lock" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5.5a2.5 2.5 0 015 0V7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>')+PT_ICON.arrow+'</button>':'';}
+  return '<article class="pt-card">'
+    +'<div class="pt-card-img"><img src="'+e.img+'" alt="'+esc(e.name)+'" loading="lazy"></div>'
+    +'<div class="pt-card-bd"><h3>'+esc(e.name)+'</h3>'
+      +'<div class="pt-rows">'+row(e.pre,'pre',ptx('btnPre'),'prelearn.html?eq='+e.id)+row(e.exam,'exam',ptx('btnExam'),'exam.html?eq='+e.id)+row(e.mat,'mat',ptx('btnMat'),'materials.html#equip')+'</div>'
+    +'</div></article>';
 }
 
 function ptCta(){
   if(EDU.ok())return '<button class="e-btn pri lg" onclick="location.href=\'materials.html\'">'+esc(ptx('ctaMat'))+'</button>'
     +'<button class="e-btn lg" onclick="location.href=\'prelearn.html\'">'+esc(ptx('ctaPre'))+'</button>';
   return '<button class="e-btn pri lg" onclick="eduOpenSignup()">'+esc(ptx('ctaSignup'))+'</button>'
-    +'<button class="e-btn lg" onclick="eduOpenLogin(\'ext\')">'+esc(ptx('ctaLogin'))+'</button>';
+    +'<button class="e-btn lg" onclick="eduOpenLogin()">'+esc(ptx('ctaLogin'))+'</button>';
 }
 
 function renderPortal(){
   var root=document.getElementById('ptRoot');
   if(!root)return;
   var levels=[1,2,3].map(function(n){
-    return '<div class="e-level"><div class="no">LEVEL '+n+'</div><h3>'+esc(ptx('l'+n+'t'))+'</h3><p>'+esc(ptx('l'+n+'d'))+'</p><span class="e-badge">'+esc(ptx('l'+n+'u'))+'</span></div>';
+    return '<a class="pt-lv" href="about.html#l'+n+'"><div class="pt-lv-top"><span class="pt-lv-no">L'+n+'</span><span class="pt-lv-dur">'+esc(ptx('l'+n+'u'))+'</span></div>'
+      +'<h3>'+esc(ptx('l'+n+'t'))+'</h3><p>'+esc(ptx('l'+n+'d'))+'</p><span class="pt-lv-more">'+esc(ptx('more'))+PT_ICON.arrow+'</span></a>';
   }).join('');
   var steps=[1,2,3,4,5].map(function(n){
-    return '<div class="e-step"><b>'+n+'</b><h4>'+esc(ptx('st'+n))+'</h4><p>'+esc(ptx('st'+n+'d'))+'</p></div>';
+    return '<li class="pt-step"><span class="pt-step-no">'+n+'</span><h4>'+esc(ptx('st'+n))+'</h4><p>'+esc(ptx('st'+n+'d'))+'</p></li>';
   }).join('');
+  var stats=[[PT_EQUIP.length,ptx('statEq')],['L1~L3',ptx('statLv')],['6',ptx('statLang')]].map(function(x){return '<div><b>'+esc(String(x[0]))+'</b><span>'+esc(x[1])+'</span></div>';}).join('');
   root.innerHTML=
-    '<section class="e-hero"><div class="e-wrap e-hero-in">'
-      +'<div><span class="e-eyebrow">'+esc(ptx('eyebrow'))+'</span>'
+    '<section class="pt-hero"><div class="e-wrap pt-hero-in">'
+      +'<div class="pt-hero-tx"><span class="e-eyebrow">'+esc(ptx('eyebrow'))+'</span>'
         +'<h1>'+esc(ptx('h1')).replace('\n','<br>')+'</h1>'
         +'<p class="lead">'+esc(ptx('lead'))+'</p>'
-        +'<div class="e-hero-cta" id="ptCta">'+ptCta()+'</div></div>'
-      +'<div class="e-hero-art"><span class="e-hero-cap" id="ptCap">'+esc(PT_EQUIP[PT.idx].name)+'</span><img id="ptArt" src="'+PT_EQUIP[PT.idx].img+'" alt="">'
-        +'<div class="e-hero-dots">'+PT_EQUIP.map(function(e,i){return '<button class="'+(i===PT.idx?'on':'')+'" onclick="ptGo('+i+')" aria-label="'+esc(e.name)+'"></button>';}).join('')+'</div></div>'
+        +'<div class="e-hero-cta" id="ptCta">'+ptCta()+'</div>'
+        +'<div class="pt-stats">'+stats+'</div></div>'
+      +'<div class="pt-show"><div class="pt-show-img"><img id="ptArt" src="'+PT_EQUIP[PT.idx].img+'" alt="'+esc(PT_EQUIP[PT.idx].name)+'"></div>'
+        +'<div class="pt-show-tabs" role="tablist">'+PT_EQUIP.map(function(e,i){return '<button role="tab" aria-selected="'+(i===PT.idx)+'" class="'+(i===PT.idx?'on':'')+'" onclick="ptGo('+i+')">'+esc(e.name.replace('iSIS-',''))+'</button>';}).join('')+'</div></div>'
     +'</div></section>'
     +'<main class="e-wrap">'
-      +'<section class="e-sec" id="courses"><div class="e-sec-hd"><div><h2>'+esc(ptx('coursesT'))+'</h2><p>'+esc(ptx('coursesP'))+'</p></div></div>'
-        +'<div class="e-grid">'+PT_EQUIP.map(ptCard).join('')+'</div></section>'
-      +'<section class="e-sec" id="intro"><div class="e-sec-hd"><div><h2>'+esc(ptx('levelsT'))+'</h2><p>'+esc(ptx('levelsP'))+'</p></div></div>'
-        +'<div class="e-levels">'+levels+'</div></section>'
-      +'<section class="e-sec"><div class="e-sec-hd"><div><h2>'+esc(ptx('stepsT'))+'</h2><p>'+esc(ptx('stepsP'))+'</p></div></div>'
-        +'<div class="e-steps">'+steps+'</div></section>'
-      +'<section class="e-sec" id="contact"><div class="e-contact"><div><h2>'+esc(ptx('contactT'))+'</h2><p>'+esc(ptx('contactP'))+'</p></div>'
-        +'<div id="ptCta2">'+(EDU.ok()?'':'<button class="e-btn lg" onclick="eduOpenSignup()">'+esc(ptx('ctaSignup'))+'</button>')+'</div></div></section>'
-    +'</main>'
-    +'<footer class="e-foot"><div class="e-wrap"><b>INTEKPLUS</b> · '+esc(ptx('foot'))+'</div></footer>';
+      +'<section class="pt-sec" id="courses"><div class="pt-sec-hd"><h2>'+esc(ptx('coursesT'))+'</h2><p>'+esc(ptx('coursesP'))+'</p></div>'
+        +'<div class="pt-grid">'+PT_EQUIP.map(ptCard).join('')+'</div></section>'
+      +'<section class="pt-sec" id="intro"><div class="pt-sec-hd"><h2>'+esc(ptx('levelsT'))+'</h2><p>'+esc(ptx('levelsP'))+'</p></div>'
+        +'<div class="pt-path">'+levels+'</div>'
+        +'<a class="pt-more" href="about.html">'+esc(ptx('pathMore'))+PT_ICON.arrow+'</a></section>'
+      +'<section class="pt-sec"><div class="pt-sec-hd"><h2>'+esc(ptx('stepsT'))+'</h2><p>'+esc(ptx('stepsP'))+'</p></div>'
+        +'<ol class="pt-steps">'+steps+'</ol></section>'
+    +'</main>';
   ptStartTimer();
 }
 
 function ptGo(i){
   PT.idx=i;
-  document.querySelectorAll('.e-hero-dots button').forEach(function(d,k){d.classList.toggle('on',k===i);});
-  var art=document.getElementById('ptArt'),cap=document.getElementById('ptCap');
-  if(art){art.style.opacity=0;setTimeout(function(){art.src=PT_EQUIP[i].img;art.style.opacity=1;if(cap)cap.textContent=PT_EQUIP[i].name;},180);}
+  document.querySelectorAll('.pt-show-tabs button').forEach(function(d,k){d.classList.toggle('on',k===i);d.setAttribute('aria-selected',k===i);});
+  var art=document.getElementById('ptArt');
+  if(art){art.style.opacity=0;setTimeout(function(){art.src=PT_EQUIP[i].img;art.alt=PT_EQUIP[i].name;art.style.opacity=1;},180);}
   ptStartTimer();
 }
 function ptStartTimer(){
@@ -179,5 +191,5 @@ window.onEduAuth=function(){renderPortal();};
 document.addEventListener('DOMContentLoaded',function(){
   document.title=shT('brand');
   renderPortal();
-  if(location.hash==='#login')eduOpenLogin('ext');
+  if(location.hash==='#login')eduOpenLogin();if(location.hash==='#contact')location.replace('help.html#ask');
 });
