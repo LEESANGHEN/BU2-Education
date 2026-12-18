@@ -62,6 +62,32 @@ CREATE TABLE IF NOT EXISTS inquiries(
   done_by TEXT,
   ip TEXT
 );
+CREATE TABLE IF NOT EXISTS content(          -- 관리자가 고치는 학습 콘텐츠: exam_bank(필기평가 문제은행·정답 포함), quiz_overrides(사전학습 퀴즈 수정본)
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_by TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS prelearn(         -- 사전학습 진도: 계정당 한 건(설비별 섹션 결과를 JSON 으로)
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  rec TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS exam_sessions(    -- 응시 중인 필기평가: 정답 위치는 여기에만(학습자에게 내려가지 않는다)
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  equip TEXT NOT NULL,
+  info TEXT NOT NULL,
+  items TEXT NOT NULL,
+  started_at REAL NOT NULL,
+  result TEXT
+);
+CREATE TABLE IF NOT EXISTS exam_results(
+  id TEXT PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  doc TEXT NOT NULL,
+  submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL DEFAULT (datetime('now')),

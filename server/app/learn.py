@@ -1,0 +1,343 @@
+"""사전학습 진도 · 필기평가 · 문제은행 — 예전 Google Apps Script(Code-Prelearn.gs)가 하던 일을 이 서버로 옮겼다.
+
+바뀐 점: 학습자는 로그인한 계정으로 구분한다(이름·소속은 계정 값). 그래서 남의 기록을 이름으로 찾아 가로챌 길이 없다.
+같은 점: 진도 병합 규칙(이미 제출한 섹션 결과는 안 바뀜), 섹션별로 고르게 20문항 무작위 출제, 보기 순서 섞기,
+        채점·합격 판정·제한 시간 확인은 서버가 하고 정답은 학습자에게 내려가지 않는다.
+"""
+import json, random, re, secrets, time
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+
+from . import db
+
+router = APIRouter()
+PASS_RATIO = 0.8
+EXAM_SIZE = 20
+EXAM_TIME_LIMIT_SEC = 30 * 60
+EXAM_GRACE_SEC = 60
+EQUIP_RE = re.compile(r"^[a-z0-9_-]{1,20}$")
+CODE_RE = re.compile(r"^[0-9A-Za-z._-]{1,20}$")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")
+
+
+def _m():
+    from . import main  # main 이 이 모듈을 불러오므로 늦게 가져온다
+    return main
+
+
+def _need_user(req: Request):
+    return _m().need_user(req)
+
+def _need_admin(req: Request):
+    return _m().need_admin(req)
+
+
+# ── 콘텐츠(문제은행·퀴즈 수정본) ──
+def get_content(key: str) -> dict:
+    r = db.q1("SELECT value FROM content WHERE key=?", (key,))
+    return json.loads(r["value"]) if r else {}
+
+def put_content(c, key: str, value: dict, who: str):
+    c.execute("INSERT INTO content(key,value,updated_at,updated_by) VALUES(?,?,datetime('now'),?) "
+              "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at, updated_by=excluded.updated_by",
+              (key, json.dumps(value, ensure_ascii=False), who))
+
+
+# ── 입력 정리(Code-Prelearn.gs 와 같은 규칙) ──
+def _s(v, n=200) -> str:
+    return str("" if v is None else v)[:n]
+
+def _i(v, lo, hi) -> int:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return lo
+    return max(lo, min(hi, n))
+
+def _clean_progress(p) -> Optional[dict]:
+    if not isinstance(p, dict):
+        return None
+    total = _i(p.get("quizTotal"), 0, 100)
+    score = min(_i(p.get("quizScore"), 0, 100), total)
+    picks = {}
+    if isinstance(p.get("picks"), dict):
+        for k in list(p["picks"])[:10]:
+            picks[_s(k, 5)] = _i(p["picks"][k], 0, 20)
+    return {"viewed": bool(p.get("viewed")), "quizScore": score, "quizTotal": total,
+            "passed": total > 0 and score / total >= PASS_RATIO,  # 합격은 점수로 다시 계산
+            "attempts": _i(p.get("attempts"), 0, 50), "picks": picks}
+
+def _clean_course(c) -> dict:
+    c = c if isinstance(c, dict) else {}
+    out = {"progress": {}, "startedAt": _s(c.get("startedAt"), 40)}
+    if c.get("completedAt"):
+        out["completedAt"] = _s(c["completedAt"], 40)
+    prog = c.get("progress") if isinstance(c.get("progress"), dict) else {}
+    for code in list(prog)[:60]:
+        if CODE_RE.match(code):
+            cp = _clean_progress(prog[code])
+            if cp:
+                out["progress"][code] = cp
+    return out
+
+def _clean_record(rec: dict) -> dict:
+    courses = rec.get("courses") if isinstance(rec.get("courses"), dict) else {}
+    return {"orgType": _s(rec.get("orgType"), 60), "contact": _s(rec.get("contact"), 60),
+            "startedAt": _s(rec.get("startedAt"), 40),
+            "courses": {eq: _clean_course(courses[eq]) for eq in list(courses)[:10] if EQUIP_RE.match(eq)}}
+
+def _merge(ex: dict, inc: dict) -> dict:
+    """이미 제출한 섹션 결과와 시작·완료 시각은 어떤 요청으로도 바뀌지 않는다(두 탭에서 따로 제출해 덮어쓰기·재응시 방지)."""
+    out = dict(ex)
+    out["orgType"] = inc["orgType"] or ex.get("orgType", "")
+    out["contact"] = inc["contact"] or ex.get("contact", "")
+    courses = {}
+    for eq in set(ex.get("courses", {})) | set(inc["courses"]):
+        oc, ic = ex.get("courses", {}).get(eq), inc["courses"].get(eq)
+        if not oc:
+            courses[eq] = ic
+            continue
+        prog = dict((ic or {}).get("progress", {}))
+        prog.update(oc.get("progress", {}))  # 기존 제출 결과 우선
+        course = {"progress": prog, "startedAt": oc.get("startedAt") or (ic or {}).get("startedAt", "")}
+        done = oc.get("completedAt") or (ic or {}).get("completedAt")
+        if done:
+            course["completedAt"] = done
+        courses[eq] = course
+    out["courses"] = courses
+    return out
+
+def _now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".000Z"
+
+def _with_account(rec: dict, u) -> dict:
+    rec = dict(rec)
+    rec["name"], rec["org"] = u["name"], u["org"]
+    return rec
+
+
+# ── 학습자: 사전학습 ──
+class PrelearnIn(BaseModel):
+    record: dict
+
+@router.get("/api/prelearn")
+def prelearn_get(u=Depends(_need_user)):
+    r = db.q1("SELECT rec FROM prelearn WHERE user_id=?", (u["id"],))
+    return {"quizOverrides": get_content("quiz_overrides"),
+            "record": _with_account(json.loads(r["rec"]), u) if r else None}
+
+@router.post("/api/prelearn")
+def prelearn_save(body: PrelearnIn, u=Depends(_need_user)):
+    if len(json.dumps(body.record)) > 60000:
+        _m().err(413, "too_large")
+    inc = _clean_record(body.record)
+    with db.tx() as c:
+        r = c.execute("SELECT rec FROM prelearn WHERE user_id=?", (u["id"],)).fetchone()
+        if r:
+            saved = _merge(json.loads(r["rec"]), inc)
+        else:
+            saved = inc
+            saved["id"] = "pl_" + secrets.token_hex(10)  # 퀴즈 문항 고르기·보기 섞기의 시드라 한 번 정하면 안 바뀐다
+            saved["shuf"] = 1
+            saved["startedAt"] = saved["startedAt"] or _now_iso()
+        saved["lastActivityAt"] = _now_iso()
+        c.execute("INSERT INTO prelearn(user_id,rec,updated_at) VALUES(?,?,datetime('now')) "
+                  "ON CONFLICT(user_id) DO UPDATE SET rec=excluded.rec, updated_at=excluded.updated_at",
+                  (u["id"], json.dumps(saved, ensure_ascii=False)))
+    return {"ok": True, "id": saved["id"], "record": _with_account(saved, u)}
+
+
+# ── 학습자: 필기평가 ──
+def _cmp_key(code: str):
+    return [int(x) if x.isdigit() else 0 for x in str(code).split(".")]
+
+def _pick(bank_eq: dict, n: int) -> list:
+    codes = [c for c in (bank_eq or {}) if isinstance(bank_eq[c], list) and bank_eq[c]]
+    random.shuffle(codes)
+    lists = []
+    for c in codes:
+        items = [{"s": c, "q": q} for q in bank_eq[c]]
+        random.shuffle(items)
+        lists.append(items)
+    out, rnd = [], 0
+    while len(out) < n:
+        added = False
+        for lst in lists:
+            if len(out) >= n:
+                break
+            if len(lst) > rnd:
+                out.append(lst[rnd])
+                added = True
+        if not added:
+            break
+        rnd += 1
+    return sorted(out, key=lambda x: _cmp_key(x["s"]))
+
+@router.get("/api/exam/info")
+def exam_info(u=Depends(_need_user)):
+    bank = get_content("exam_bank")
+    eq_info = {}
+    for eq, secs in bank.items():
+        cnt = sum(len(v) for v in (secs or {}).values() if isinstance(v, list))
+        if cnt:
+            eq_info[eq] = {"count": cnt, "size": min(EXAM_SIZE, cnt)}
+    return {"equipment": eq_info, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "passRatio": PASS_RATIO}
+
+class ExamStartIn(BaseModel):
+    equipment: str
+    orgType: str = ""
+    contact: str = ""
+
+@router.post("/api/exam/start")
+def exam_start(body: ExamStartIn, u=Depends(_need_user)):
+    eq = body.equipment.strip().lower()
+    if not EQUIP_RE.match(eq):
+        _m().err(400, "invalid_start")
+    picked = _pick(get_content("exam_bank").get(eq), EXAM_SIZE)
+    if not picked:
+        _m().err(404, "no_questions")
+    q_out, items = [], []
+    for i, it in enumerate(picked):
+        order = list(range(len(it["q"]["choices"])))
+        random.shuffle(order)
+        q_out.append({"id": i, "sec": it["s"], "q": it["q"]["q"], "choices": [it["q"]["choices"][k] for k in order]})
+        items.append({"s": it["s"], "a": order.index(it["q"]["answer"])})
+    exam_id = "ex_" + secrets.token_hex(12)
+    info = {"orgType": _s(body.orgType, 60), "contact": _s(body.contact, 60)}
+    with db.tx() as c:
+        c.execute("DELETE FROM exam_sessions WHERE started_at < ?", (time.time() - 6 * 3600,))
+        c.execute("INSERT INTO exam_sessions(id,user_id,equip,info,items,started_at) VALUES(?,?,?,?,?,?)",
+                  (exam_id, u["id"], eq, json.dumps(info), json.dumps(items), time.time()))
+    return {"ok": True, "examId": exam_id, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "questions": q_out}
+
+class ExamSubmitIn(BaseModel):
+    examId: str
+    answers: list = []
+
+@router.post("/api/exam/submit")
+def exam_submit(body: ExamSubmitIn, u=Depends(_need_user)):
+    if not ID_RE.match(body.examId or ""):
+        _m().err(400, "invalid_exam")
+    with db.tx() as c:
+        s = c.execute("SELECT * FROM exam_sessions WHERE id=? AND user_id=?", (body.examId, u["id"])).fetchone()
+        if not s:
+            _m().err(404, "session_lost")
+        if s["result"]:  # 같은 응시를 다시 보내면 같은 결과
+            return json.loads(s["result"])
+        elapsed = round(time.time() - s["started_at"])
+        if elapsed > EXAM_TIME_LIMIT_SEC + EXAM_GRACE_SEC:
+            c.execute("DELETE FROM exam_sessions WHERE id=?", (s["id"],))
+            return _expired()
+        items, ans = json.loads(s["items"]), body.answers
+        score, agg = 0, {}
+        for i, it in enumerate(items):
+            got = ans[i] if i < len(ans) and isinstance(ans[i], int) and not isinstance(ans[i], bool) else -1
+            ok = got == it["a"]
+            score += ok
+            a = agg.setdefault(it["s"], {"code": it["s"], "correct": 0, "total": 0})
+            a["total"] += 1
+            a["correct"] += ok
+        total = len(items)
+        sections = [agg[k] for k in sorted(agg, key=_cmp_key)]
+        info = json.loads(s["info"])
+        rid = "exam_" + secrets.token_hex(10)
+        doc = {"id": rid, "equipment": s["equip"], "traineeName": u["name"], "traineeOrg": u["org"],
+               "traineeEmail": u["email"], "traineeOrgType": info.get("orgType", ""), "traineeContact": info.get("contact", ""),
+               "score": score, "total": total, "pct": round(score / total * 100), "passed": score / total >= PASS_RATIO,
+               "durationSec": elapsed, "sections": sections, "submittedAt": _now_iso()}
+        c.execute("INSERT INTO exam_results(id,user_id,doc) VALUES(?,?,?)", (rid, u["id"], json.dumps(doc, ensure_ascii=False)))
+        out = {"ok": True, "id": rid, "score": score, "total": total, "pct": doc["pct"], "passed": doc["passed"],
+               "durationSec": elapsed, "sections": sections}
+        c.execute("UPDATE exam_sessions SET result=? WHERE id=?", (json.dumps(out), s["id"]))
+    return out
+
+def _expired():
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"detail": "expired"}, status_code=410)
+
+
+# ── 관리자 ──
+@router.get("/api/admin/learning")
+def admin_learning(a=Depends(_need_admin)):
+    recs = []
+    for r in db.q("SELECT p.rec, u.name, u.org, u.email FROM prelearn p JOIN users u ON u.id=p.user_id ORDER BY p.updated_at DESC"):
+        rec = json.loads(r["rec"])
+        rec.update({"name": r["name"], "org": r["org"], "email": r["email"]})
+        recs.append(rec)
+    exams = [json.loads(r["doc"]) for r in db.q("SELECT doc FROM exam_results ORDER BY submitted_at DESC LIMIT 5000")]
+    return {"records": recs, "examResults": exams,
+            "quizOverrides": get_content("quiz_overrides"), "examBank": get_content("exam_bank")}
+
+class IdsIn(BaseModel):
+    ids: list
+
+@router.post("/api/admin/learning/delete-records")
+def admin_del_records(body: IdsIn, req: Request, a=Depends(_need_admin)):
+    ids = {str(x) for x in body.ids}
+    n = 0
+    with db.tx() as c:
+        for r in c.execute("SELECT user_id, rec FROM prelearn").fetchall():
+            if json.loads(r["rec"]).get("id") in ids:
+                c.execute("DELETE FROM prelearn WHERE user_id=?", (r["user_id"],))
+                n += 1
+        db.audit(c, a["email"], "prelearn_delete", ",".join(sorted(ids))[:200], f"{n}건", _m().client_ip(req))
+    return {"ok": True, "deleted": n}
+
+@router.post("/api/admin/learning/delete-exams")
+def admin_del_exams(body: IdsIn, req: Request, a=Depends(_need_admin)):
+    ids = [str(x) for x in body.ids][:500]
+    with db.tx() as c:
+        n = sum(c.execute("DELETE FROM exam_results WHERE id=?", (i,)).rowcount for i in ids)
+        db.audit(c, a["email"], "exam_delete", ",".join(ids)[:200], f"{n}건", _m().client_ip(req))
+    return {"ok": True, "deleted": n}
+
+def _valid_pool(lst) -> bool:
+    if not isinstance(lst, list) or len(lst) > 100:
+        return False
+    for q in lst:
+        if not isinstance(q, dict) or not isinstance(q.get("q"), dict) or not isinstance(q.get("choices"), list):
+            return False
+        if not 2 <= len(q["choices"]) <= 6:
+            return False
+        a = q.get("answer")
+        if not isinstance(a, int) or isinstance(a, bool) or not 0 <= a < len(q["choices"]):
+            return False
+    return True
+
+def _valid_tree(tree) -> bool:
+    if not isinstance(tree, dict):
+        return False
+    for eq, secs in tree.items():
+        if not EQUIP_RE.match(eq) or not isinstance(secs, dict):
+            return False
+        for code, lst in secs.items():
+            if not CODE_RE.match(code) or not _valid_pool(lst):
+                return False
+    return True
+
+class TreeIn(BaseModel):
+    value: Any
+
+@router.post("/api/admin/learning/exam-bank")
+def admin_save_bank(body: TreeIn, req: Request, a=Depends(_need_admin)):
+    if not _valid_tree(body.value):
+        _m().err(400, "invalid_examBank")
+    if len(json.dumps(body.value)) > 700000:
+        _m().err(413, "too_large")
+    with db.tx() as c:
+        put_content(c, "exam_bank", body.value, a["email"])
+        db.audit(c, a["email"], "exam_bank_save", "", "", _m().client_ip(req))
+    return {"ok": True}
+
+@router.post("/api/admin/learning/quiz-overrides")
+def admin_save_overrides(body: TreeIn, req: Request, a=Depends(_need_admin)):
+    if not _valid_tree(body.value):
+        _m().err(400, "invalid_quizOverrides")
+    if len(json.dumps(body.value)) > 400000:
+        _m().err(413, "too_large")
+    with db.tx() as c:
+        put_content(c, "quiz_overrides", body.value, a["email"])
+        db.audit(c, a["email"], "quiz_overrides_save", "", "", _m().client_ip(req))
+    return {"ok": True}

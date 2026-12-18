@@ -1,10 +1,9 @@
 /* ═══════════════════════════════════════════
    📝 L1 필기평가 (온사이트, 별도 공개 페이지)
-   — 사전 선행학습(prelearn.html)과 같은 Google Sheet 백엔드를 쓰지만 문제은행은 별도다.
+   — 교육센터 서버(/api/exam)를 쓴다. 응시자는 로그인한 계정이고, 문제은행은 사전학습 퀴즈와 별도다.
      문항·정답은 서버가 보관하고(정답은 이 페이지로 내려오지 않는다), 응시할 때마다 서버가 문제은행에서
      무작위로 출제하며, 채점·합격 판정과 제한 시간 확인도 서버가 한다.
 ═══════════════════════════════════════════ */
-var PRELEARN_SHEETS_URL='https://script.google.com/macros/s/AKfycbytVgXC5ZG8NvkYhHYdvPEk4tQKmSCy6pND7l11as057tMIS5LC0WXuNFJNI4o-ij2l/exec';
 
 /* 섹션 코드 → 섹션 제목(결과 화면의 영역별 표시용) */
 var EXAM_COURSE_DATA={
@@ -88,16 +87,17 @@ function renderGate(){
   EX.mode='gate';
   var root=document.getElementById('exRoot');
   if(!examEquipAvailable(EX.equip)){root.innerHTML='<div class="apf-card pl-gate"><div class="apf-warn">'+esc(pt('examNotReady'))+'</div></div>';return;}
+  var me=EDU.user||{};EX.name=me.name||'';EX.org=me.org||'';
   var intro=pt('examGateIntro').split('{n}').join(examSize(EX.equip)).split('{m}').join(examLimitMin());
   root.innerHTML='<div class="apf-card pl-gate">'
     +'<h1>📝 '+esc(equipmentName(EX.equip))+' '+esc(pt('examGateTitle'))+'</h1>'
     +'<p style="font-size:12px;color:var(--tx-second);line-height:1.7;margin:14px 0">'+esc(intro)+'</p>'
     +'<div class="apf-row2">'
-      +'<div class="apf-field"><label>'+esc(pt('name'))+'</label><input type="text" id="ex_name" value="'+esc(EX.name||'')+'"></div>'
+      +'<div class="apf-field"><label>'+esc(pt('name'))+'</label><input type="text" id="ex_name" value="'+esc(EX.name||'')+'" readonly></div>'
       +'<div class="apf-field"><label>'+esc(pt('orgType'))+'</label><input type="text" id="ex_orgtype" value="'+esc(EX.orgType||'')+'" list="exOrgTypeDatalist"><datalist id="exOrgTypeDatalist">'+ORG_TYPES.map(function(o){return '<option value="'+esc(tOrgType(o.id))+'">';}).join('')+'</datalist></div>'
     +'</div>'
     +'<div class="apf-row2">'
-      +'<div class="apf-field"><label>'+esc(pt('org'))+'</label><input type="text" id="ex_org" value="'+esc(EX.org||'')+'"></div>'
+      +'<div class="apf-field"><label>'+esc(pt('org'))+'</label><input type="text" id="ex_org" value="'+esc(EX.org||'')+'" readonly></div>'
       +'<div class="apf-field"><label>'+esc(pt('contact'))+'</label><input type="text" id="ex_contact" value="'+esc(EX.contact||'')+'"></div>'
     +'</div>'
     +'<button class="apf-submit" id="ex_start_btn" onclick="startExam()">'+esc(pt('examStartBtn'))+'</button>'
@@ -114,19 +114,10 @@ function startExam(){
   EX.contact=document.getElementById('ex_contact').value.trim();
   var btn=document.getElementById('ex_start_btn');
   if(btn){btn.disabled=true;btn.textContent=pt('examSubmitting');}
-  var params=new URLSearchParams(location.search);
-  fetch(PRELEARN_SHEETS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({
-    action:'startExam',
-    examStart:{equipment:EX.equip,traineeName:name,traineeOrg:org,traineeOrgType:EX.orgType,traineeContact:EX.contact,traineeId:params.get('tid')||''}
-  })})
-    .then(function(r){return r.text();})
-    .then(function(text){
-      var data;
-      try{data=JSON.parse(text);}catch(e){throw new Error('invalid-response');}
-      if(data.error){
-        if(data.error==='no_questions'){renderMessage('examNotReady');return;}
-        throw new Error(data.error);
-      }
+  eduApi('/api/exam/start',{equipment:EX.equip,orgType:EX.orgType,contact:EX.contact})
+    .catch(function(e){if(e.code==='no_questions'){renderMessage('examNotReady');return null;}throw e;})
+    .then(function(data){
+      if(!data)return;
       if(typeof plViPatch==='function')plViPatch(data.questions);
       EX.session={examId:data.examId,questions:data.questions||[],deadline:Date.now()+(data.timeLimitSec||1800)*1000,startedAtLocal:Date.now()};
       EX.picks={};
@@ -216,16 +207,9 @@ function submitExam(auto){
 function sendExam(){
   var qs=EX.session.questions;
   var answers=qs.map(function(_,qi){return (typeof EX.picks[qi]==='number')?EX.picks[qi]:-1;});
-  fetch(PRELEARN_SHEETS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({
-    action:'submitExam',examId:EX.session.examId,answers:answers
-  })})
-    .then(function(r){return r.text();})
-    .then(function(text){
-      var data;
-      try{data=JSON.parse(text);}catch(e){throw new Error('invalid-response');}
-      if(data.error){
-        var err=new Error(data.error);err.fatal=true;throw err;
-      }
+  eduApi('/api/exam/submit',{examId:EX.session.examId,answers:answers})
+    .catch(function(e){if(e.code!=='net'&&e.status<500)e.fatal=true;throw e;})
+    .then(function(data){
       EX.submitting=false;
       EX.saveFailed=false;
       EX.lastResult={equip:EX.equip,name:EX.name,org:EX.org,correct:data.score,total:data.total,pct:data.pct,passed:data.passed,durationSec:data.durationSec,sections:data.sections||[]};
@@ -236,7 +220,7 @@ function sendExam(){
       EX.submitting=false;
       if(err&&err.fatal){
         EX.session=null;
-        renderMessage(err.message==='expired'?'examExpired':'examSessionLost');
+        renderMessage(err.code==='expired'?'examExpired':'examSessionLost');
         return;
       }
       // 네트워크 오류 — 응시 화면에서 다시 제출할 수 있게 둔다(타이머는 멈춘 상태)
@@ -276,10 +260,8 @@ function renderResult(res){
 function loadExamInfo(){
   var params=new URLSearchParams(location.search);
   var eq=params.get('eq');
-  fetch(PRELEARN_SHEETS_URL+'?action=examInfo')
-    .then(function(r){return r.json();})
+  eduApi('/api/exam/info')
     .then(function(data){
-      if(data.error)throw new Error(data.error);
       EX.info=data;
       if(eq&&equipmentById(eq)){EX.equip=eq;renderGate();}
       else renderPick();
@@ -294,9 +276,6 @@ document.addEventListener('DOMContentLoaded',function(){
   renderLangSelect();
   document.getElementById('pageTitle').textContent=pt('examPageTitle');
   document.getElementById('langLabelText').textContent=pt('langLabel');
-  if(!PRELEARN_SHEETS_URL){
-    document.getElementById('exRoot').innerHTML='<div class="apf-warn">'+esc(pt('warnMsg'))+'</div>';
-    return;
-  }
-  loadExamInfo();
+  EDU.onReady(loadExamInfo); // 응시자 이름·소속은 로그인한 계정 값
+
 });

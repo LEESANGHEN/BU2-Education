@@ -1,8 +1,7 @@
 /* ═══════════════════════════════════════════
    L1 온라인 사전 선행학습 (다중 설비군 지원)
 ═══════════════════════════════════════════ */
-// ↓↓↓ Code-Prelearn.gs를 별도 Google Sheet에 배포한 뒤 나오는 /exec URL로 교체하세요.
-var PRELEARN_SHEETS_URL='https://script.google.com/macros/s/AKfycbytVgXC5ZG8NvkYhHYdvPEk4tQKmSCy6pND7l11as057tMIS5LC0WXuNFJNI4o-ij2l/exec';
+// 진도·퀴즈 결과는 교육센터 서버(/api/prelearn)에 로그인한 계정 기준으로 저장한다(예전 Google Sheet 는 쓰지 않는다).
 var PL_ID_KEY='prelearn_id';
 var PASS_RATIO=0.8; // 섹션별 퀴즈 통과 기준 (80% 이상 정답)
 
@@ -134,14 +133,11 @@ function pickEquipment(id){
   if(!confirm(pt('equipConfirmMsg')))return;
   enterEquip(id);
 }
-/* 신청서 승인 시 발송되는 링크에는 대상자 고유 ID(tid)가 실려 있다 — 이 ID로 기존 기록을
-   찾으면 이름/소속을 다시 입력할 필요 없이 바로 이어서 진행(또는 완료 후 재접속 시 본인의
-   기존 결과 확인)할 수 있다. 링크에 tid가 없거나(과거에 발송된 링크) 아직 기록이 없으면
-   기존처럼 이름/소속 입력 화면(Gate)으로 보낸다. */
+/* 로그인한 계정의 기록이 있으면 바로 이어서(완료했으면 결과 화면), 없으면 시작 화면(Gate)으로 보낸다. */
 function enterEquip(id){
   PL.equip=id;
-  if(PL.tid){
-    fetchLearner({tid:PL.tid},function(found,ok){
+  {
+    fetchLearner({},function(found,ok){
       // 서버 오류를 "기록 없음"으로 착각해 Gate로 보내면 완료자가 새 기록을 만들어 처음부터 다시 응시하게 된다
       if(!ok){showLoadError(function(){enterEquip(id);});return;}
       if(found){
@@ -167,21 +163,18 @@ function showLoadError(retryFn){
 /* ── 시작 화면(Gate) ── */
 function renderGate(){
   var root=document.getElementById('plRoot');
-  if(!PRELEARN_SHEETS_URL){
-    root.innerHTML='<div class="apf-warn">'+esc(pt('warnMsg'))+' (prelearn.js의 PRELEARN_SHEETS_URL 미설정)</div>';
-    return;
-  }
+  var me=EDU.user||{};
   var total=totalSections();
   root.innerHTML='<div class="apf-card pl-gate">'
     +'<div style="margin-bottom:10px"><a href="javascript:void(0)" onclick="PL.mode=\'pick\';renderPick()" style="font-size:12px;color:var(--tx-second)">← '+esc(pt('changeEquip'))+'</a></div>'
     +'<h1>🎓 '+esc(equipmentName(PL.equip,langKey()))+' '+esc(pt('gateTitle'))+'</h1>'
     +'<p style="font-size:12px;color:var(--tx-second);line-height:1.7;margin:14px 0">'+esc(pt('gateIntro1'))+' '+total+' '+esc(pt('gateIntro2'))+' '+esc(pt('gateIntro3'))+'</p>'
     +'<div class="apf-row2">'
-      +'<div class="apf-field"><label>'+esc(pt('name'))+'</label><input type="text" id="pl_name"></div>'
+      +'<div class="apf-field"><label>'+esc(pt('name'))+'</label><input type="text" id="pl_name" value="'+esc(me.name||'')+'" readonly></div>'
       +'<div class="apf-field"><label>'+esc(pt('orgType'))+'</label><input type="text" id="pl_orgtype" list="plOrgTypeDatalist"><datalist id="plOrgTypeDatalist">'+ORG_TYPES.map(function(o){return '<option value="'+esc(tOrgType(o.id))+'">';}).join('')+'</datalist></div>'
     +'</div>'
     +'<div class="apf-row2">'
-      +'<div class="apf-field"><label>'+esc(pt('org'))+'</label><input type="text" id="pl_org"></div>'
+      +'<div class="apf-field"><label>'+esc(pt('org'))+'</label><input type="text" id="pl_org" value="'+esc(me.org||'')+'" readonly></div>'
       +'<div class="apf-field"><label>'+esc(pt('contact'))+'</label><input type="text" id="pl_contact"></div>'
     +'</div>'
     +'<button class="apf-submit" onclick="startLearning()">'+esc(pt('startBtn'))+'</button>'
@@ -196,10 +189,8 @@ function startLearning(){
 
   var btn=document.querySelector('.pl-gate .apf-submit');
   if(btn)btn.disabled=true;
-  // 서버가 링크의 대상자 고유 ID(tid) → (이 브라우저에 저장된 ID + 입력한 이름 일치) → 이름+소속 순으로
-  // 본인 기록을 찾아 돌려준다. 저장된 ID만 믿으면 같은 브라우저로 예전에 다른 사람 이름으로 학습한 경우
-  // 엉뚱한 사람의 기록에 새 이름이 덮어씌워지므로 이름 일치를 함께 확인한다.
-  fetchLearner({tid:PL.tid,id:lsGet(PL_ID_KEY),name:name,org:org},function(found,ok){
+  // 계정당 기록은 하나다(서버가 로그인 계정으로 찾는다). 이름·소속은 계정 값을 쓴다.
+  fetchLearner({},function(found,ok){
     if(btn)btn.disabled=false;
     if(!ok){alert(pt('loadFail'));return;} // 서버 오류를 "기록 없음"으로 착각해 새 기록을 만들지 않는다
     if(found){
@@ -207,13 +198,12 @@ function startLearning(){
       PL.record.name=name;PL.record.org=org;
       PL.record.orgType=orgType||PL.record.orgType||'';
       PL.record.contact=contact||PL.record.contact||''; // 비워 둔 연락처가 기존 값을 지우지 않게
-      if(PL.tid)PL.record.traineeId=PL.tid;
       lsSet(PL_ID_KEY,found.id);
       enterCourse();
     }else{
       // 새 기록 — 서버가 발급한 최종 id를 받은 뒤에 학습을 시작한다(문항 선택·보기 섞기의 시드가 id에서 나오므로
       // 도중에 id가 바뀌면 같은 섹션의 문항이 달라진다)
-      PL.record={id:uid('pl'),name:name,org:org,orgType:orgType,contact:contact,traineeId:PL.tid||undefined,shuf:1,startedAt:new Date().toISOString(),courses:{}};
+      PL.record={id:uid('pl'),name:name,org:org,orgType:orgType,contact:contact,shuf:1,startedAt:new Date().toISOString(),courses:{}};
       saveProgress(function(saved){
         if(!saved){PL.record=null;alert(pt('saveFail'));return;}
         enterCourse();
@@ -221,7 +211,7 @@ function startLearning(){
     }
   });
 }
-/* 대상자 고유 ID(tid) 매칭으로 이미 찾은 기록, 또는 방금 Gate에서 입력받아 찾거나 새로 만든
+/* 이미 있던 기록, 또는 방금 Gate에서 입력받아 찾거나 새로 만든
    기록(PL.record)을 가지고 실제 학습 화면으로 들어간다 — 이미 이 설비를 최종 완료한 기록이면
    resumePosition()이 모든 섹션에 진행 기록이 있음을 감지해 자동으로 완료(review) 화면으로
    보내므로, 완료자가 재접속해도 퀴즈를 다시 풀지 않고 본인의 기존 결과만 보게 된다. */
@@ -251,7 +241,7 @@ function flushSaveWaiters(ok){
 }
 function saveProgress(cb){
   if(cb)_saveWaiters.push(cb);
-  if(!PRELEARN_SHEETS_URL||!PL.record){flushSaveWaiters(true);return;}
+  if(!PL.record){flushSaveWaiters(true);return;}
   if(_saveBusy){_savePending=true;return;}
   doSaveProgress(0);
 }
@@ -271,13 +261,8 @@ function reconcileFromServer(rec){
 function doSaveProgress(attempt){
   _saveBusy=true;_savePending=false;
   PL.record.lastActivityAt=new Date().toISOString();
-  fetch(PRELEARN_SHEETS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},
-    body:JSON.stringify({action:'upsertProgress',record:PL.record})})
-    .then(function(r){return r.text();})
-    .then(function(text){
-      var data;
-      try{data=JSON.parse(text);}catch(e){throw new Error('invalid-response');}
-      if(data.error)throw new Error(data.error);
+  eduApi('/api/prelearn',{record:PL.record})
+    .then(function(data){
       if(data.id){PL.record.id=data.id;lsSet(PL_ID_KEY,data.id);}
       reconcileFromServer(data.record);
       _saveFailShown=false;_saveBusy=false;
@@ -285,7 +270,7 @@ function doSaveProgress(attempt){
       flushSaveWaiters(true);
     })
     .catch(function(err){
-      if(attempt<2&&err.message!=='forbidden'&&err.message!=='invalid_record'){
+      if(attempt<2&&err.status!==401&&err.status!==403&&err.status!==413){
         setTimeout(function(){doSaveProgress(attempt+1);},1500*(attempt+1));
         return;
       }
@@ -294,16 +279,11 @@ function doSaveProgress(attempt){
       flushSaveWaiters(false);
     });
 }
-/* 본인 기록 1건 조회 — 서버가 tid → (저장된 id + 이름 일치) → 이름+소속 순으로 찾아 돌려준다(전체 목록은 받지 않는다).
+/* 본인 기록 1건 조회 — 서버가 로그인한 계정의 기록만 돌려준다.
    cb(record|null, ok): ok=false는 네트워크/서버 오류로, "기록 없음"(ok=true, record=null)과 구분한다. */
 function fetchLearner(q,cb){
-  if(!PRELEARN_SHEETS_URL){cb(null,true);return;}
-  var qs='?action=learner';
-  Object.keys(q).forEach(function(k){if(q[k])qs+='&'+k+'='+encodeURIComponent(q[k]);});
-  fetch(PRELEARN_SHEETS_URL+qs)
-    .then(function(r){return r.json();})
+  eduApi('/api/prelearn')
     .then(function(data){
-      if(data.error)throw new Error(data.error);
       QUIZ_OVERRIDES=data.quizOverrides||{};if(typeof plViPatch==="function")plViPatch(QUIZ_OVERRIDES);
       cb(data.record||null,true);
     })
@@ -541,12 +521,11 @@ document.addEventListener('DOMContentLoaded',function(){
   document.getElementById('langLabelText').textContent=pt('langLabel');
   var params=new URLSearchParams(location.search);
   var eqParam=params.get('eq');
-  PL.tid=params.get('tid')||null;
   var allowed=eqParam?eqParam.split(',').map(function(s){return s.trim();}).filter(function(id){return equipmentById(id)&&COURSE_DATA[id]&&COURSE_DATA[id].chapters;}):[];
   PL.allowedEquip=allowed.length?allowed:null;
-  if(allowed.length===1){
-    enterEquip(allowed[0]);
-  }else{
-    renderPick();
-  }
+  // 로그인 상태(이름·소속)를 받은 뒤에 시작한다. 로그인 안 했으면 nginx 가 이 화면 전에 로그인으로 보낸다.
+  EDU.onReady(function(){
+    if(allowed.length===1)enterEquip(allowed[0]);
+    else renderPick();
+  });
 });

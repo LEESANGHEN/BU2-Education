@@ -3,7 +3,7 @@
    외부 교육생 가입을 승인하면서 열람 기간(시작일~종료일)을 정한다. 기간이 끝나면 자동으로 막힌다.
    참고한 패턴: GitHub 조직 초대 승인 목록, Slack 가입 요청 승인(대기 건수 배지 + 한 줄 처리)
 ═══════════════════════════════════════════ */
-var AM={tab:location.hash==='#inquiries'?'inquiries':'pending',items:[],pending:0,audit:null,inq:null,inqOpen:0};
+var AM={tab:({'#inquiries':'inquiries','#learning':'learning','#questions':'questions'})[location.hash]||'pending',items:[],pending:0,audit:null,inq:null,inqOpen:0};
 var AM_CAT={signup:'가입·승인',schedule:'교육 일정',exam:'평가·이수증',material:'자료 오류',etc:'기타'};
 var AM_ST={pending:['승인 대기','warn'],approved:['승인됨','ok'],rejected:['거절','bad'],disabled:['사용 중지','']};
 function amDate(s){return s?String(s).slice(0,10):'';}
@@ -37,13 +37,15 @@ function amRender(){
   var ext=AM.items.filter(function(u){return u.kind==='external';});
   var groups={pending:[],approved:[],closed:[],staff:AM.items.filter(function(u){return u.kind==='internal';})};
   ext.forEach(function(u){if(u.status==='pending')groups.pending.push(u);else if(u.status==='approved')groups.approved.push(u);else groups.closed.push(u);});
-  var names={pending:'승인 대기',approved:'승인됨',closed:'거절·중지',staff:'직원',inquiries:'문의',audit:'처리 기록'};
-  var tabs=['pending','approved','closed','staff','inquiries','audit'].map(function(t){
-    var c=t==='audit'?'':'<span class="cnt">'+(t==='inquiries'?AM.inqOpen:groups[t].length)+'</span>';
+  var names={pending:'승인 대기',approved:'승인됨',closed:'거절·중지',staff:'직원',inquiries:'문의',learning:'학습 현황',questions:'문제 관리',audit:'처리 기록'};
+  var tabs=['pending','approved','closed','staff','inquiries','learning','questions','audit'].map(function(t){
+    var c=(t==='audit'||t==='learning'||t==='questions')?'':'<span class="cnt">'+(t==='inquiries'?AM.inqOpen:groups[t].length)+'</span>';
     return '<button class="e-tab'+(AM.tab===t?' on':'')+'" onclick="amTab(\''+t+'\')">'+names[t]+c+'</button>';
   }).join('');
   var body;
-  if(AM.tab==='inquiries'){
+  if(AM.tab==='learning'){body=laLearningHtml();}
+  else if(AM.tab==='questions'){body=laQuestionsHtml();}
+  else if(AM.tab==='inquiries'){
     body=AM.inq?(AM.inq.length?'<div class="a-inq">'+AM.inq.map(amInqRow).join('')+'</div>':'<div class="m-empty">받은 문의가 없습니다.</div>')
       :'<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
   }else if(AM.tab==='audit'){
@@ -60,7 +62,7 @@ function amRender(){
     body=list.length?'<table class="a-table"><thead><tr><th>교육생</th><th>소속</th><th>상태</th><th>열람 기간</th><th>가입일</th><th>마지막 로그인</th><th></th></tr></thead><tbody>'+list.map(amRow).join('')+'</tbody></table>'
       :'<div class="m-empty">'+(AM.tab==='pending'?'승인을 기다리는 가입 신청이 없습니다.':'해당하는 교육생이 없습니다.')+'</div>';
   }
-  root.innerHTML='<div class="e-wrap m-head"><h1>가입 승인</h1><p>외부 교육생의 가입 신청을 확인하고, 자료를 볼 수 있는 기간을 정해 승인합니다. 기간이 끝나면 자동으로 로그인과 열람이 막힙니다.</p></div>'
+  root.innerHTML='<div class="e-wrap m-head"><h1>교육 관리</h1><p>외부 교육생 가입 승인과 열람 기간, 문의, 사전학습·필기평가 결과, 퀴즈와 평가 문제를 여기서 관리합니다.</p></div>'
     +'<div class="m-bar"><div class="e-wrap m-bar-in"><div class="e-tabs">'+tabs+'</div><button class="e-btn sm" style="margin-left:auto" onclick="amLoad()">새로고침</button></div></div>'
     +'<div class="e-wrap m-body">'+body+'</div>';
 }
@@ -82,10 +84,11 @@ function amInqRow(q){
 }
 function amInqLoad(){return eduApi('/api/admin/inquiries').then(function(d){AM.inq=d.items;AM.inqOpen=d.open;amRender();});}
 function amInqSet(id,st){eduApi('/api/admin/inquiries/'+id+'/status',{status:st}).then(amInqLoad);}
-function amTab(t){AM.tab=t;history.replaceState(null,'',t==='inquiries'?'#inquiries':location.pathname);if(t==='audit'&&!AM.audit)eduApi('/api/admin/audit').then(function(d){AM.audit=d.items;amRender();});amRender();}
+function amTab(t){if(AM.tab==='questions'&&t!=='questions'&&!laQaGuard())return;AM.tab=t;history.replaceState(null,'',(t==='inquiries'||t==='learning'||t==='questions')?'#'+t:location.pathname);if(t==='audit'&&!AM.audit)eduApi('/api/admin/audit').then(function(d){AM.audit=d.items;amRender();});amRender();}
 function amLoad(){
   AM.audit=null;
   amInqLoad().catch(function(){});
+  LA.data=null;LA.qa.pool=[];LA.qa.dirty=false;laLoad();
   eduApi('/api/admin/users').then(function(d){AM.items=d.items;AM.pending=d.pending;amRender();if(AM.tab==='audit')amTab('audit');},function(e){
     document.getElementById('amRoot').innerHTML='<div class="e-wrap m-body"><div class="e-msg err">'+(e.code==='admin_only'?'관리자로 지정된 계정만 쓸 수 있는 화면입니다.':'목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.')+'</div></div>';
   });

@@ -687,3 +687,8 @@ def admin_inquiry_status(iid: int, body: InqStatusIn, req: Request, a=Depends(ne
             c.execute("UPDATE inquiries SET status='open',done_at=NULL,done_by=NULL WHERE id=?", (iid,))
         db.audit(c, a["email"], "inquiry_" + body.status, str(iid), "", client_ip(req))
     return {"ok": True}
+
+
+# ── 사전학습 · 필기평가 · 문제은행(예전 Google Apps Script 를 대신한다) ──
+from .learn import router as _learn_router  # noqa: E402
+app.include_router(_learn_router)
