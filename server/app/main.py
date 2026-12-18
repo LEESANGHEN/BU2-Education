@@ -1,6 +1,6 @@
 """BU2 교육센터 API.
 
-- 사내 직원: 기존 Firebase 로그인(@intekplus.com, 이메일 인증 완료)의 ID 토큰을 확인해 바로 승인
+- 사내 직원: 회사 Microsoft 계정(Entra ID, @intekplus.com)으로 로그인하면 바로 승인
 - 외부 교육생: 이 서버에 가입(이름·이메일·소속·비밀번호) → 관리자가 승인하면서 열람 기간을 정함
 - 로그인하면 HttpOnly 세션 쿠키를 준다. nginx 가 /api/auth/check 로 자료 경로 접근을 막는다
 """
@@ -16,7 +16,6 @@ from pydantic import BaseModel
 
 from . import db
 
-FIREBASE_PROJECT = os.environ.get("EDU_FIREBASE_PROJECT", "bu2-education")
 INTERNAL_DOMAIN = os.environ.get("EDU_INTERNAL_DOMAIN", "@intekplus.com").lower()
 ADMIN_HASHES = {h.strip().lower() for h in os.environ.get(
     "EDU_ADMIN_EMAIL_HASHES",
@@ -45,13 +44,6 @@ ph = PasswordHasher()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
-# ── Firebase ID 토큰 확인 (시험에서는 바꿔 끼운다) ──
-def _verify_firebase(token: str) -> dict:
-    from google.oauth2 import id_token
-    from google.auth.transport import requests as greq
-    return id_token.verify_firebase_token(token, greq.Request(), audience=FIREBASE_PROJECT)
-
-verify_firebase = _verify_firebase
 
 
 # ── 가입 신청 Teams 알림 ──
@@ -255,10 +247,6 @@ class LoginIn(BaseModel):
     password: str
     stay: bool = False
 
-class FirebaseIn(BaseModel):
-    idToken: str
-    stay: bool = False
-
 class PwIn(BaseModel):
     current: str
     new: str
@@ -343,20 +331,6 @@ def login(body: LoginIn, req: Request, resp: Response):
     start_session(resp, req, u["id"], body.stay)
     with db.tx() as c:
         db.audit(c, email, "login", "", "", ip)
-    return public_user(u)
-
-@app.post("/api/auth/firebase")
-def firebase_login(body: FirebaseIn, req: Request, resp: Response):
-    try:
-        info = verify_firebase(body.idToken)
-    except Exception:
-        err(401, "bad_token")
-    email = str(info.get("email", "")).strip().lower()
-    if not email.endswith(INTERNAL_DOMAIN) or not info.get("email_verified"):
-        err(403, "staff_only")
-    name = str(info.get("name") or email.split("@")[0])[:60]
-    u = staff_user(email, name, req, "firebase")
-    start_session(resp, req, u["id"], body.stay)
     return public_user(u)
 
 def staff_user(email: str, name: str, req: Request, via: str):
@@ -499,7 +473,7 @@ def change_pw(body: PwIn, req: Request):
     if not u:
         err(401, "login_required")
     if u["kind"] != "external":
-        err(400, "staff_use_firebase")
+        err(400, "staff_use_ms")
     try:
         ph.verify(u["pw_hash"], body.current)
     except (VerifyMismatchError, InvalidHashError):

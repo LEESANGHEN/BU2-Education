@@ -17,12 +17,6 @@ def client(tmp_path, monkeypatch):
     cat.write_text(json.dumps({"items": [{"id": "basic-02"}]}), encoding="utf-8")
     monkeypatch.setattr(main, "CATALOG_PATH", str(cat))
 
-    def fake_verify(tok):
-        if tok.startswith("bad"):
-            raise ValueError("bad")
-        email, verified = tok.split("|")
-        return {"email": email, "email_verified": verified == "1", "name": email.split("@")[0]}
-    monkeypatch.setattr(main, "verify_firebase", fake_verify)
     return TestClient(main.app)
 
 
@@ -31,9 +25,18 @@ def J(c, url, body=None):
 
 
 def staff(c, email=ADMIN):
-    r = J(c, "/api/auth/firebase", {"idToken": f"{email}|1"})
-    assert r.status_code == 200, r.text
-    return r.json()
+    """직원 로그인은 Microsoft 로만 된다 → 가짜 토큰 교환으로 실제 콜백 경로를 그대로 지난다."""
+    import urllib.parse as up
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(main, "MS_TENANT", "tid-1"); mp.setattr(main, "MS_CLIENT_ID", "cid-1"); mp.setattr(main, "MS_CLIENT_SECRET", "sec")
+        mp.setattr(main, "PUBLIC_URL", "http://testserver")
+        r = c.get("/api/auth/ms/start", follow_redirects=False)
+        q = dict(up.parse_qsl(up.urlparse(r.headers["location"]).query))
+        claims = {"aud": "cid-1", "tid": "tid-1", "nonce": q["nonce"], "exp": 9e9, "preferred_username": email, "name": email.split("@")[0]}
+        mp.setattr(main, "ms_token", lambda code, verifier: {"id_token": _idt(claims)})
+        r = c.get("/api/auth/ms/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+        assert r.status_code == 302 and "ms_error" not in r.headers["location"], r.headers.get("location")
+    return c.get("/api/me").json()["user"]
 
 
 def signup(c, email="agent@vn.example", name="Nguyen", org="Agent VN"):
@@ -127,10 +130,9 @@ def test_staff_auto_approved(client):
     assert u["kind"] == "internal" and u["state"] == "ok" and not u["admin"]
     assert client.get("/api/auth/check").status_code == 204
 
-def test_staff_requires_verified_company_email(client):
-    assert J(client, "/api/auth/firebase", {"idToken": "kim@intekplus.com|0"}).status_code == 403
-    assert J(client, "/api/auth/firebase", {"idToken": "kim@gmail.com|1"}).status_code == 403
-    assert J(client, "/api/auth/firebase", {"idToken": "bad"}).status_code == 401
+def test_firebase_login_removed(client):
+    # 직원 사번·비밀번호(Firebase) 로그인은 없앴다. 직원은 Microsoft 로만 들어온다
+    assert J(client, "/api/auth/firebase", {"idToken": "kim@intekplus.com|1"}).status_code in (404, 405)
 
 def test_admin_flag_and_admin_only(client):
     assert staff(client)["admin"] is True

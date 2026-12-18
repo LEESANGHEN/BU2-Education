@@ -18,7 +18,7 @@ ko:{
   faq:[
     ['가입하면 바로 자료를 볼 수 있나요?','아니요. 가입 신청을 하면 교육 담당자가 확인하고 교육 기간을 정해 승인합니다. 승인되면 가입한 이메일과 비밀번호로 로그인할 수 있습니다. 승인 전에 로그인하면 승인을 기다리고 있다는 안내가 나옵니다.'],
     ['인텍플러스 직원도 회원가입을 해야 하나요?','아니요. 로그인 창에 회사 메일을 입력하고 「Microsoft로 계속」을 누르면 회사 Microsoft 계정으로 바로 로그인합니다. 직원은 승인 절차가 없습니다.'],
-    ['비밀번호를 잊었어요.','외부 교육생은 교육 담당자에게 비밀번호 초기화를 요청해 주세요. 임시 비밀번호를 받아 로그인하면 새 비밀번호를 정하는 화면이 나옵니다. 직원은 회사 Microsoft 계정 비밀번호를 쓰고, 교육센터 아이디를 쓰는 직원은 로그인 창의 「비밀번호를 잊었나요?」로 재설정 메일을 받습니다. 비밀번호를 5번 틀리면 15분 동안 로그인이 잠깁니다.'],
+    ['비밀번호를 잊었어요.','외부 교육생은 교육 담당자에게 비밀번호 초기화를 요청해 주세요. 임시 비밀번호를 받아 로그인하면 새 비밀번호를 정하는 화면이 나옵니다. 직원은 회사 Microsoft 계정으로 로그인하므로, 비밀번호는 회사 Microsoft 계정 비밀번호를 바꾸는 방법을 따릅니다. 비밀번호를 5번 틀리면 15분 동안 로그인이 잠깁니다.'],
     ['자료를 볼 수 있는 기간이 있나요?','외부 교육생은 승인할 때 교육 담당자가 정한 교육 기간 동안만 자료를 볼 수 있습니다. 기간이 끝나면 자료가 열리지 않습니다. 기간 연장은 교육 담당자에게 문의해 주세요.'],
     ['자료를 내려받거나 인쇄할 수 있나요?','아니요. 모든 자료는 화면에서 열람만 할 수 있습니다. 내려받기, 인쇄, 외부 공유는 할 수 없습니다.'],
     ['언어는 어떻게 바꾸나요?','화면 오른쪽 위 언어 선택에서 한국어, English, 中文(简体), 中文(繁體), 日本語, Tiếng Việt 중에 고르면 됩니다. 기초 교육 자료는 여러 언어 슬라이드와 영상 자막이 있고, 설비 자료와 매뉴얼은 한국어 원본만 있습니다.'],
@@ -39,7 +39,7 @@ en:{
   faq:[
     ['Can I view materials right after signing up?','No. After you sign up, a training coordinator reviews the request and approves it with your training period. Once approved, log in with the email and password you signed up with. Before approval, logging in shows a message that your request is waiting for approval.'],
     ['Do INTEKPLUS employees need to sign up?','No. Enter your company email in the login window and choose "Continue with Microsoft" to sign in with your company Microsoft account. Employees do not need approval.'],
-    ['I forgot my password.','External trainees: ask the training coordinator to reset your password. After you log in with the temporary password, you will be asked to set a new one. Employees use their company Microsoft password; employees with a Training Center ID can use "Forgot your password?" in the login window to get a reset email. After 5 wrong passwords, login is locked for 15 minutes.'],
+    ['I forgot my password.','External trainees: ask the training coordinator to reset your password. After you log in with the temporary password, you will be asked to set a new one. Employees sign in with their company Microsoft account, so reset that password the way you normally reset your company Microsoft password. After 5 wrong passwords, login is locked for 15 minutes.'],
     ['Is there a viewing period?','External trainees can view materials only during the training period set by the coordinator at approval. After it ends, materials no longer open. Contact the training coordinator to extend it.'],
     ['Can I download or print materials?','No. All materials can only be viewed on screen. Downloading, printing, and sharing outside are not allowed.'],
     ['How do I change the language?','Use the language menu at the top right: 한국어, English, 中文(简体), 中文(繁體), 日本語, Tiếng Việt. Basic training materials have slides and video subtitles in several languages; equipment documents and manuals are available in the original Korean only.'],
@@ -60,7 +60,7 @@ en:{
   faq:[
     ['注册后可以马上查看资料吗？','不可以。提交注册申请后，培训负责人确认并设定培训期间后予以批准。批准后可用注册的邮箱和密码登录。批准前登录会显示正在等待审批的提示。'],
     ['INTEKPLUS 员工也需要注册吗？','不需要。在登录窗口输入公司邮箱并点击「使用 Microsoft 继续」，即可用公司 Microsoft 账号直接登录。员工无需审批。'],
-    ['忘记密码了。','外部学员请联系培训负责人重置密码。使用临时密码登录后会出现设置新密码的画面。员工使用公司 Microsoft 账号密码；使用培训中心账号的员工可在登录窗口点击「忘记密码？」接收重置邮件。密码输错5次将锁定15分钟。'],
+    ['忘记密码了。','外部学员请联系培训负责人重置密码。使用临时密码登录后会出现设置新密码的画面。员工使用公司 Microsoft 账号登录，密码请按公司 Microsoft 账号的方式重置。密码输错5次将锁定15分钟。'],
     ['查看资料有期限吗？','外部学员只能在审批时培训负责人设定的培训期间内查看资料。期间结束后无法打开资料。如需延长请联系培训负责人。'],
     ['可以下载或打印资料吗？','不可以。所有资料只能在画面上查看，不能下载、打印或对外分享。'],
     ['如何切换语言？','在右上角语言菜单中选择 한국어、English、中文(简体)、中文(繁體)、日本語、Tiếng Việt。基础培训资料提供多语言幻灯片和视频字幕，设备资料和手册只有韩文原版。'],
@@ -81,7 +81,7 @@ en:{
   faq:[
     ['註冊後可以馬上查看資料嗎？','不可以。送出註冊申請後，教育負責人確認並設定教育期間後予以核准。核准後可用註冊的電子郵件和密碼登入。核准前登入會顯示正在等待核准的提示。'],
     ['INTEKPLUS 員工也需要註冊嗎？','不需要。在登入視窗輸入公司信箱並點選「使用 Microsoft 繼續」，即可用公司 Microsoft 帳號直接登入。員工不需核准。'],
-    ['忘記密碼了。','外部學員請聯絡教育負責人重設密碼。使用臨時密碼登入後會出現設定新密碼的畫面。員工使用公司 Microsoft 帳號密碼；使用教育中心帳號的員工可在登入視窗點選「忘記密碼？」收取重設信。密碼輸錯5次將鎖定15分鐘。'],
+    ['忘記密碼了。','外部學員請聯絡教育負責人重設密碼。使用臨時密碼登入後會出現設定新密碼的畫面。員工使用公司 Microsoft 帳號登入，密碼請依公司 Microsoft 帳號的方式重設。密碼輸錯5次將鎖定15分鐘。'],
     ['查看資料有期限嗎？','外部學員只能在核准時教育負責人設定的教育期間內查看資料。期間結束後無法開啟資料。如需延長請聯絡教育負責人。'],
     ['可以下載或列印資料嗎？','不可以。所有資料只能在畫面上查看，不能下載、列印或對外分享。'],
     ['如何切換語言？','在右上角語言選單中選擇 한국어、English、中文(简体)、中文(繁體)、日本語、Tiếng Việt。基礎教育資料提供多語言投影片和影片字幕，設備資料和手冊只有韓文原版。'],
@@ -102,7 +102,7 @@ ja:{
   faq:[
     ['登録後すぐに資料を見られますか？','いいえ。登録申請後、教育担当者が確認し教育期間を決めて承認します。承認後、登録したメールアドレスとパスワードでログインできます。承認前にログインすると、承認待ちの案内が表示されます。'],
     ['INTEKPLUS の社員も会員登録が必要ですか？','いいえ。ログイン画面に会社のメールを入力して「Microsoft で続行」を押すと、会社の Microsoft アカウントでそのままログインできます。社員は承認不要です。'],
-    ['パスワードを忘れました。','外部の受講者は教育担当者にパスワードのリセットを依頼してください。仮パスワードでログインすると新しいパスワードを設定する画面が表示されます。社員は会社の Microsoft アカウントのパスワードを使います。教育センターの ID を使う社員は、ログイン画面の「パスワードをお忘れですか？」から再設定メールを受け取れます。パスワードを5回間違えると15分間ログインがロックされます。'],
+    ['パスワードを忘れました。','外部の受講者は教育担当者にパスワードのリセットを依頼してください。仮パスワードでログインすると新しいパスワードを設定する画面が表示されます。社員は会社の Microsoft アカウントでログインするため、パスワードは会社の Microsoft アカウントと同じ方法で再設定してください。パスワードを5回間違えると15分間ログインがロックされます。'],
     ['資料を閲覧できる期間はありますか？','外部の受講者は、承認時に教育担当者が決めた教育期間中のみ資料を閲覧できます。期間が終わると資料は開けません。延長は教育担当者にお問い合わせください。'],
     ['資料をダウンロード・印刷できますか？','いいえ。すべての資料は画面上での閲覧のみです。ダウンロード、印刷、外部共有はできません。'],
     ['言語はどう切り替えますか？','画面右上の言語メニューで 한국어、English、中文(简体)、中文(繁體)、日本語、Tiếng Việt から選びます。基礎教育資料は複数言語のスライドと動画字幕があり、設備資料とマニュアルは韓国語の原本のみです。'],
@@ -123,7 +123,7 @@ vi:{
   faq:[
     ['Đăng ký xong có xem tài liệu ngay được không?','Không. Sau khi bạn gửi đăng ký, người phụ trách đào tạo sẽ xem xét và phê duyệt kèm thời gian đào tạo. Sau khi được duyệt, hãy đăng nhập bằng email và mật khẩu đã đăng ký. Nếu đăng nhập trước khi được duyệt, bạn sẽ thấy thông báo đang chờ phê duyệt.'],
     ['Nhân viên INTEKPLUS có cần đăng ký không?','Không. Nhập email công ty vào cửa sổ đăng nhập và chọn "Tiếp tục với Microsoft" để đăng nhập bằng tài khoản Microsoft của công ty. Nhân viên không cần phê duyệt.'],
-    ['Tôi quên mật khẩu.','Học viên bên ngoài: hãy nhờ người phụ trách đào tạo đặt lại mật khẩu. Sau khi đăng nhập bằng mật khẩu tạm, bạn sẽ được yêu cầu đặt mật khẩu mới. Nhân viên dùng mật khẩu tài khoản Microsoft công ty; nhân viên dùng ID Trung tâm đào tạo có thể chọn "Quên mật khẩu?" trong cửa sổ đăng nhập để nhận email đặt lại. Nhập sai mật khẩu 5 lần sẽ bị khóa đăng nhập 15 phút.'],
+    ['Tôi quên mật khẩu.','Học viên bên ngoài: hãy nhờ người phụ trách đào tạo đặt lại mật khẩu. Sau khi đăng nhập bằng mật khẩu tạm, bạn sẽ được yêu cầu đặt mật khẩu mới. Nhân viên đăng nhập bằng tài khoản Microsoft công ty, nên hãy đặt lại mật khẩu theo cách thông thường của tài khoản Microsoft công ty. Nhập sai mật khẩu 5 lần sẽ bị khóa đăng nhập 15 phút.'],
     ['Có thời hạn xem tài liệu không?','Học viên bên ngoài chỉ xem được tài liệu trong thời gian đào tạo do người phụ trách đặt khi phê duyệt. Hết thời gian, tài liệu sẽ không mở được. Muốn gia hạn, hãy liên hệ người phụ trách đào tạo.'],
     ['Có tải xuống hoặc in tài liệu được không?','Không. Mọi tài liệu chỉ xem trên màn hình. Không thể tải xuống, in hay chia sẻ ra ngoài.'],
     ['Đổi ngôn ngữ như thế nào?','Dùng menu ngôn ngữ ở góc trên bên phải: 한국어, English, 中文(简体), 中文(繁體), 日本語, Tiếng Việt. Tài liệu đào tạo cơ bản có slide và phụ đề video nhiều ngôn ngữ; tài liệu thiết bị và sổ tay chỉ có bản gốc tiếng Hàn.'],
