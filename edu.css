@@ -692,3 +692,29 @@ html:has(.pl-page){height:auto;overflow:auto}
 .pl-page .pl-slideimg{max-height:calc(100vh - 290px)}
 .pl-page select.sh-lang{width:auto}
 @media (max-width:960px){.pl-page .pl-side{top:auto;max-height:78vh}.pl-page .pl-slideimg{max-height:none}}
+
+/* 필기평가(exam.html) 12-20: 사전학습과 같은 틀, 위에 고정된 남은 시간·답한 문항 */
+.ex-rules{margin:-8px 0 20px;padding-left:20px;font-size:14px;color:var(--e-tx2);line-height:1.8}
+.ex-wrap{max-width:860px;margin:0 auto}
+.ex-bar{position:sticky;top:64px;z-index:5;display:flex;align-items:center;gap:16px;margin-bottom:14px;padding:12px 16px;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);border:1px solid var(--e-line);border-radius:12px;box-shadow:var(--e-sh1)}
+.ex-bar-l{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.ex-bar-l .pl-dots-bar{flex-basis:100%;max-width:none}
+.ex-timer{display:flex;flex-direction:column;align-items:flex-end;padding:4px 12px;border-radius:8px;background:var(--e-bg2)}
+.ex-timer span{font-size:11px;color:var(--e-tx2)}
+.ex-timer b{font-size:20px;font-variant-numeric:tabular-nums}
+.ex-timer.low{background:var(--e-bad-tint)}
+.ex-timer.low b{color:var(--e-bad)}
+.ex-quiz{max-width:none}
+.ex-foot{display:flex;justify-content:flex-end;gap:8px;padding:8px 0 24px}
+.ex-flash{animation:exFlash 1.4s}
+@keyframes exFlash{0%,60%{box-shadow:0 0 0 3px var(--e-pri)}100%{box-shadow:none}}
+.ex-result .pl-done-hd{text-align:left}
+.ex-score{font-size:22px;font-weight:700;color:var(--e-tx)!important;margin:6px 0 2px!important}
+.ex-secbar{width:40%}
+.ex-note{margin-top:14px;line-height:1.7}
+.pl-page .apf-done.pl-done{padding:0;text-align:left}
+@media (max-width:960px){.ex-bar{top:96px}.ex-result .pl-done-hd{text-align:center}}
+.pl-page .pl-qcard.pl-qrow{margin:0;padding:20px 22px;border-bottom:1px solid var(--e-line);background:#fff}
+.pl-done-hd .ex-score{font-size:24px}
+.ex-bar{top:76px}
+@media (max-width:960px){.ex-bar{top:104px}}

@@ -1,5 +1,7 @@
 /* ═══════════════════════════════════════════
-   📝 L1 필기평가 (온사이트, 별도 공개 페이지)
+   L1 필기평가 (온사이트)
+   화면 패턴 참고: Coursera·Microsoft 인증 시험(위에 고정된 남은 시간·답한 문항 수, 안 푼 문항으로 이동, 제출 전 확인 창),
+   사전학습 화면과 같은 문항 카드·사이트 모달.
    — 교육센터 서버(/api/exam)를 쓴다. 응시자는 로그인한 계정이고, 문제은행은 사전학습 퀴즈와 별도다.
      문항·정답은 서버가 보관하고(정답은 이 페이지로 내려오지 않는다), 응시할 때마다 서버가 문제은행에서
      무작위로 출제하며, 채점·합격 판정과 제한 시간 확인도 서버가 한다.
@@ -16,31 +18,25 @@ var EX={equip:null,mode:'loading',info:null,session:null,picks:{},timer:null,las
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function tx(obj){if(!obj)return '';var k=langKey();return obj[k]||obj.en||'';}
 
-function initTheme(){
-  var saved='dark';
-  try{saved=localStorage.getItem('edu_theme')||'light';}catch(e){}
-  document.documentElement.setAttribute('data-theme',saved);
-  var btn=document.getElementById('themeToggle');
-  if(btn)btn.textContent=saved==='dark'?'🌙':'☀️';
+function exModal(title,msg,buttons){
+  var html='<div class="e-modal-bd pl-dlg">'+(title?'<h2>'+esc(title)+'</h2>':'')+'<p>'+esc(msg)+'</p><div class="pl-dlg-ft">'
+    +buttons.map(function(b,i){return '<button class="e-btn'+(b.pri?' pri':'')+'" data-i="'+i+'">'+esc(b.label)+'</button>';}).join('')+'</div></div>';
+  var bg=eduModal(html);
+  bg.querySelectorAll('.pl-dlg-ft .e-btn').forEach(function(el){
+    el.addEventListener('click',function(){eduCloseModal();var f=buttons[+el.dataset.i].fn;if(f)f();});
+  });
+  var p=bg.querySelector('.e-btn.pri');if(p)setTimeout(function(){p.focus();},30);
 }
-function toggleTheme(){
-  var cur=document.documentElement.getAttribute('data-theme')||'dark';
-  var next=cur==='dark'?'light':'dark';
-  document.documentElement.setAttribute('data-theme',next);
-  try{localStorage.setItem('edu_theme',next);}catch(e){}
-  var btn=document.getElementById('themeToggle');
-  if(btn)btn.textContent=next==='dark'?'🌙':'☀️';
+function exAlert(msg,fn){exModal('',msg,[{label:pt('okBtn'),pri:true,fn:fn}]);}
+function exToast(msg){
+  var t=document.getElementById('plToast');
+  if(!t){t=document.createElement('div');t.id='plToast';t.className='pl-toast';t.setAttribute('role','status');document.body.appendChild(t);}
+  t.textContent=msg;t.classList.add('on');
+  clearTimeout(exToast._t);exToast._t=setTimeout(function(){t.classList.remove('on');},4000);
 }
-function renderLangSelect(){
-  var sel=document.getElementById('langSelect');
-  if(!sel)return;
-  sel.innerHTML=LANGS.map(function(l){return '<option value="'+l.id+'"'+(l.id===getLang()?' selected':'')+'>'+l.label+'</option>';}).join('');
-}
-function changeLang(v){setLang(v);renderCurrentMode();}
+(function(){var prev=window.onSiteLang;window.onSiteLang=function(l){if(prev)prev(l);if(EX.mode!=='loading')renderCurrentMode();};})();
 function renderCurrentMode(){
-  document.getElementById('pageTitle').textContent=pt('examPageTitle');
-  var lbl=document.getElementById('langLabelText');
-  if(lbl)lbl.textContent=pt('langLabel');
+  document.title=pt('examTitle')+' · BU2';
   if(EX.mode==='pick')renderPick();
   else if(EX.mode==='gate')renderGate();
   else if(EX.mode==='exam')renderExam();
@@ -71,14 +67,12 @@ function renderPick(){
   var root=document.getElementById('exRoot');
   var list=EQUIPMENT_LIST.filter(function(e){return examEquipAvailable(e.id);});
   if(!list.length){root.innerHTML='<div class="apf-card pl-gate"><div class="apf-warn">'+esc(pt('examNotReady'))+'</div></div>';return;}
-  root.innerHTML='<div class="apf-card pl-gate">'
-    +'<h1>📝 '+esc(pt('examPickTitle'))+'</h1>'
-    +'<div class="pl-equip-grid">'
+  root.innerHTML='<div class="pl-home"><h1>'+esc(pt('examTitle'))+'</h1><p class="pl-lead">'+esc(pt('examPickTitle'))+'</p><div class="pl-eq-grid">'
     +list.map(function(e){
-      return '<div class="pl-equip-card" onclick="pickExamEquip(\''+esc(e.id)+'\')"><div class="pl-equip-name">'+esc(e.name)+'</div></div>';
+      return '<button class="pl-eq" onclick="pickExamEquip(\''+esc(e.id)+'\')"><b>'+esc(equipmentName(e.id,langKey()))+'</b>'
+        +'<span class="pl-sub">'+esc(fmtEx(pt('exMeta'),examSize(e.id),examLimitMin()))+'</span><span class="pl-eq-go">'+esc(pt('examStartBtn'))+' →</span></button>';
     }).join('')
-    +'</div>'
-  +'</div>';
+    +'</div></div>';
 }
 function pickExamEquip(id){EX.equip=id;EX.mode='gate';renderGate();}
 
@@ -90,8 +84,10 @@ function renderGate(){
   var me=EDU.user||{};EX.name=me.name||'';EX.org=me.org||'';
   var intro=pt('examGateIntro').split('{n}').join(examSize(EX.equip)).split('{m}').join(examLimitMin());
   root.innerHTML='<div class="apf-card pl-gate">'
-    +'<h1>📝 '+esc(equipmentName(EX.equip))+' '+esc(pt('examGateTitle'))+'</h1>'
-    +'<p style="font-size:12px;color:var(--tx-second);line-height:1.7;margin:14px 0">'+esc(intro)+'</p>'
+    +(EX.info&&Object.keys(EX.info.equipment||{}).length>1?'<button class="e-link pl-back" onclick="renderPick()">← '+esc(pt('changeEquip'))+'</button>':'')
+    +'<h1>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examGateTitle'))+'</h1>'
+    +'<p class="pl-lead">'+esc(intro)+'</p>'
+    +'<ul class="ex-rules"><li>'+esc(fmtEx(pt('exRuleN'),examSize(EX.equip)))+'</li><li>'+esc(fmtEx(pt('exRuleT'),examLimitMin()))+'</li><li>'+esc(pt('exRulePass'))+'</li></ul>'
     +'<div class="apf-row2">'
       +'<div class="apf-field"><label>'+esc(pt('name'))+'</label><input type="text" id="ex_name" value="'+esc(EX.name||'')+'" readonly></div>'
       +'<div class="apf-field"><label>'+esc(pt('orgType'))+'</label><input type="text" id="ex_orgtype" value="'+esc(EX.orgType||'')+'" list="exOrgTypeDatalist"><datalist id="exOrgTypeDatalist">'+ORG_TYPES.map(function(o){return '<option value="'+esc(tOrgType(o.id))+'">';}).join('')+'</datalist></div>'
@@ -108,7 +104,7 @@ function renderGate(){
 function startExam(){
   var name=document.getElementById('ex_name').value.trim();
   var org=document.getElementById('ex_org').value.trim();
-  if(!name||!org){alert(pt('needNameOrg'));return;}
+  if(!name||!org){exAlert(pt('needNameOrg'));return;}
   EX.name=name;EX.org=org;
   EX.orgType=document.getElementById('ex_orgtype').value.trim();
   EX.contact=document.getElementById('ex_contact').value.trim();
@@ -128,7 +124,7 @@ function startExam(){
     })
     .catch(function(){
       if(btn){btn.disabled=false;btn.textContent=pt('examStartBtn');}
-      alert(pt('examStartFail'));
+      exAlert(pt('examStartFail'));
     });
 }
 
@@ -136,27 +132,38 @@ function startExam(){
 function renderExam(){
   var root=document.getElementById('exRoot');
   var qs=EX.session.questions;
-  var rows=qs.map(function(item,qi){
+  var cards=qs.map(function(item,qi){
     var secTitle=examSectionTitle(EX.equip,item.sec);
-    return '<div class="pl-qrow">'
-      +'<div style="font-size:11px;color:var(--tx-second);margin-bottom:2px">'+esc(item.sec)+' '+esc(tx(secTitle))+'</div>'
-      +'<div class="pl-qtext">'+(qi+1)+'. '+esc(tx(item.q))+'</div>'
+    return '<section class="pl-qcard pl-qrow" id="ex_q_'+qi+'"><div class="pl-qn">'+esc(fmtEx(pt('qOf'),qi+1,qs.length))+' · '+esc(item.sec)+' '+esc(tx(secTitle))+'</div>'
+      +'<h3 class="pl-qtext">'+esc(tx(item.q))+'</h3><div class="pl-opts">'
       +item.choices.map(function(c,idx){
-        return '<label class="pl-choice"><input type="radio" name="eq'+qi+'" value="'+idx+'" onchange="examPick('+qi+','+idx+')"'+(EX.picks[qi]===idx?' checked':'')+'> '+esc(tx(c))+'</label>';
+        return '<label class="pl-opt'+(EX.picks[qi]===idx?' sel':'')+'"><input type="radio" name="eq'+qi+'" value="'+idx+'" onchange="examPick('+qi+','+idx+')"'+(EX.picks[qi]===idx?' checked':'')+'><span>'+esc(tx(c))+'</span></label>';
       }).join('')
-    +'</div>';
+    +'</div></section>';
   }).join('');
-  root.innerHTML='<div class="pl-layout">'
-    +'<div class="pl-main" style="max-width:820px;margin:0 auto">'
-      +'<div class="pl-crumb" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>'+esc(equipmentName(EX.equip))+' — '+esc(pt('examTitle'))+' ('+qs.length+esc(pt('examQuestionsUnit'))+')</span>'
-        +'<span style="font-weight:700">⏱ '+esc(pt('examTimeLeft'))+' <span id="ex_timer">--:--</span></span></div>'
-      +'<div class="apf-card">'
-      +rows
-      +'<div class="mfoot"><button class="btn pri" id="ex_submit_btn" onclick="submitExam(false)">'+esc(pt('examSubmitBtn'))+'</button></div>'
-      +'</div>'
-    +'</div>'
+  root.innerHTML='<div class="ex-wrap">'
+    +'<div class="ex-bar"><div class="ex-bar-l"><b>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examTitle'))+'</b>'
+      +'<span class="pl-sub" id="ex_answered"></span><span class="pl-dots-bar"><i id="ex_prog"></i></span></div>'
+      +'<div class="ex-timer" id="ex_timer_box"><span>'+esc(pt('examTimeLeft'))+'</span><b id="ex_timer">--:--</b></div></div>'
+    +'<div class="pl-quiz ex-quiz">'+cards
+    +'<div class="ex-foot"><button class="e-btn" id="ex_goun" onclick="examGoUnanswered()">'+esc(pt('goUnanswered'))+'</button>'
+      +'<button class="e-btn pri lg" id="ex_submit_btn" onclick="submitExam(false)">'+esc(pt('examSubmitBtn'))+'</button></div></div>'
   +'</div>';
+  updateAnswered();
   updateExamTimer();
+}
+function updateAnswered(){
+  var n=EX.session.questions.length,a=Object.keys(EX.picks).length;
+  var el=document.getElementById('ex_answered');if(el)el.textContent=fmtEx(pt('answeredOf'),a,n);
+  var p=document.getElementById('ex_prog');if(p)p.style.width=Math.round(a/n*100)+'%';
+  var g=document.getElementById('ex_goun');if(g)g.style.display=a>=n?'none':'';
+}
+function firstUnanswered(){var qs=EX.session.questions;for(var i=0;i<qs.length;i++)if(typeof EX.picks[i]!=='number')return i;return -1;}
+function examGoUnanswered(){
+  var i=firstUnanswered();if(i<0)return;
+  var el=document.getElementById('ex_q_'+i);if(!el)return;
+  el.scrollIntoView({behavior:'smooth',block:'center'});
+  el.classList.add('ex-flash');setTimeout(function(){el.classList.remove('ex-flash');},1400);
 }
 function examSectionTitle(equip,code){
   var chapters=EXAM_COURSE_DATA[equip]&&EXAM_COURSE_DATA[equip].chapters;
@@ -167,7 +174,12 @@ function examSectionTitle(equip,code){
   }
   return null;
 }
-function examPick(qi,idx){EX.picks[qi]=idx;}
+function examPick(qi,idx){
+  EX.picks[qi]=idx;
+  document.querySelectorAll('#ex_q_'+qi+' .pl-opt').forEach(function(l,i){l.classList.toggle('sel',i===idx);});
+  updateAnswered();
+}
+function fmtEx(tpl){var a=arguments;return String(tpl).replace(/\{(\d)\}/g,function(_,i){var v=a[+i+1];return v==null?'':String(v);});}
 
 /* 남은 시간 표시 — 0이 되면 지금까지 고른 답으로 자동 제출한다(최종 판정은 서버 시계 기준) */
 function startExamTimer(){
@@ -182,21 +194,25 @@ function updateExamTimer(){
   if(el){
     var m=Math.floor(left/60),s=left%60;
     el.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
-    el.style.color=left<=300?'#e07070':'';
+    var box=document.getElementById('ex_timer_box');if(box)box.classList.toggle('low',left<=300);
   }
   if(left<=0&&!EX.submitting){
-    alert(pt('examTimeUp'));
+    exToast(pt('examTimeUp'));
     submitExam(true);
   }
 }
 
 function submitExam(auto){
   if(EX.submitting)return;
-  var qs=EX.session.questions;
   if(!auto){
-    if(Object.keys(EX.picks).length<qs.length){alert(pt('quizAnswerAll'));return;}
-    if(!confirm(pt('examSubmitConfirm')))return;
+    if(firstUnanswered()>=0){exAlert(pt('quizAnswerAll'),examGoUnanswered);return;}
+    exModal(pt('submitTitle'),pt('examSubmitConfirm'),[{label:pt('cancelBtn')},{label:pt('examSubmitBtn'),pri:true,fn:doSubmitExam}]);
+    return;
   }
+  doSubmitExam();
+}
+function doSubmitExam(){
+  if(EX.submitting||!EX.session)return;
   EX.submitting=true;
   stopExamTimer();
   var btn=document.getElementById('ex_submit_btn');
@@ -230,7 +246,7 @@ function sendExam(){
 }
 function renderSendFailed(){
   var root=document.getElementById('exRoot');
-  root.innerHTML='<div class="apf-card apf-done"><div class="apf-warn">'+esc(pt('examSaveFail'))+'</div>'
+  root.innerHTML='<div class="apf-card apf-done pl-gate"><div class="apf-warn">'+esc(pt('examSaveFail'))+'</div>'
     +'<button class="apf-submit" style="margin-top:12px" onclick="EX.submitting=true;sendExam()">'+esc(pt('examRetryBtn'))+'</button></div>';
 }
 
@@ -238,21 +254,23 @@ function renderSendFailed(){
 function renderResult(res){
   var root=document.getElementById('exRoot');
   if(!res){if(EX.saveFailed){renderSendFailed();return;}examBackToStart();return;}
+  window.scrollTo(0,0);
   var secRows=(res.sections||[]).map(function(s){
-    var t=examSectionTitle(res.equip,s.code);
-    return '<tr><td>'+esc(s.code)+' '+esc(tx(t))+'</td><td style="text-align:right">'+s.correct+'/'+s.total+'</td></tr>';
+    var t=examSectionTitle(res.equip,s.code),w=s.total?Math.round(s.correct/s.total*100):0;
+    return '<tr><td>'+esc(s.code)+' '+esc(tx(t))+'</td><td class="ex-secbar"><span class="pl-bar sm"><i style="width:'+w+'%"></i></span></td><td class="c">'+s.correct+'/'+s.total+'</td></tr>';
   }).join('');
   var mins=Math.floor((res.durationSec||0)/60),secs=(res.durationSec||0)%60;
-  root.innerHTML='<div class="apf-card apf-done">'
-    +'<h1>'+(res.passed?'🎉 ':'')+esc(pt('examResultTitle'))+'</h1>'
-    +'<p>'+esc(res.name)+' ('+esc(res.org)+') — '+esc(equipmentName(res.equip))+'</p>'
-    +'<div style="margin-top:14px;font-weight:700;font-size:20px;color:'+(res.passed?'#4ade9a':'#e07070')+'">'+res.correct+'/'+res.total+' ('+res.pct+'%)</div>'
-    +'<div style="margin-top:8px;color:'+(res.passed?'#4ade9a':'#e07070')+'">'+esc(res.passed?pt('examPassMsg'):pt('examFailMsg'))+'</div>'
-    +'<div style="margin-top:6px;font-size:12px;color:var(--tx-second)">'+esc(pt('examDuration'))+': '+mins+esc(pt('examMinUnit'))+' '+secs+'s</div>'
-    +(secRows?('<div style="margin-top:16px;text-align:left;max-width:420px;margin-left:auto;margin-right:auto"><div style="font-size:12px;font-weight:700;margin-bottom:4px">'+esc(pt('examSectionResult'))+'</div><table class="dtbl sm" style="width:100%"><tbody>'+secRows+'</tbody></table></div>'):'')
-    +'<p style="margin-top:14px;font-size:11.5px;color:var(--tx-second)">'+esc(pt('examAnswersHidden'))+'</p>'
-    +(res.passed?'':'<button class="apf-submit" style="margin-top:12px" onclick="examBackToStart()">'+esc(pt('examRetake'))+'</button>')
-    +'<p style="margin-top:20px;font-size:12px;color:var(--tx-second)">'+esc(pt('examThanks'))+'</p>'
+  var ring=(function(pct,size){var r=(size-8)/2,c=2*Math.PI*r;return '<svg class="pl-ring" width="'+size+'" height="'+size+'" viewBox="0 0 '+size+' '+size+'" aria-hidden="true"><circle cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="none" stroke="var(--e-line)" stroke-width="6"/><circle cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="none" stroke="'+(res.passed?'var(--e-ok)':'var(--e-warn)')+'" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+(c*(1-pct/100)).toFixed(1)+'" transform="rotate(-90 '+size/2+' '+size/2+')"/><text x="50%" y="50%" dominant-baseline="central" text-anchor="middle">'+pct+'%</text></svg>';})(res.pct,96);
+  root.innerHTML='<div class="pl-done apf-done ex-result">'
+    +'<div class="pl-done-hd">'+ring+'<div><h1>'+esc(pt('examResultTitle'))+'</h1>'
+      +'<p>'+esc(res.name)+' ('+esc(res.org)+'), '+esc(equipmentName(res.equip,langKey()))+'</p>'
+      +'<p class="ex-score">'+res.correct+'/'+res.total+' ('+res.pct+'%)</p>'
+      +'<p class="pl-done-st '+(res.passed?'ok':'bad')+'">'+esc(res.passed?pt('examPassMsg'):pt('examFailMsg'))+'</p>'
+      +'<p class="pl-sub">'+esc(pt('examDuration'))+': '+mins+esc(pt('examMinUnit'))+' '+secs+'s</p></div></div>'
+    +(secRows?'<div class="pl-tbl-wrap" style="margin-top:16px"><table class="pl-tbl"><thead><tr><th>'+esc(pt('examSectionResult'))+'</th><th></th><th class="c">'+esc(pt('colScore'))+'</th></tr></thead><tbody>'+secRows+'</tbody></table></div>':'')
+    +'<p class="pl-sub ex-note">'+esc(pt('examAnswersHidden'))+' '+esc(pt('examThanks'))+'</p>'
+    +'<div class="pl-done-ft">'+(res.passed?'<a class="e-btn" href="index.html">'+esc(pt('homeBtn'))+'</a>'
+      :'<a class="e-btn" href="prelearn.html?eq='+encodeURIComponent(res.equip)+'">'+esc(pt('backPrelearn'))+'</a><button class="e-btn pri" onclick="examBackToStart()">'+esc(pt('examRetake'))+'</button>')+'</div>'
   +'</div>';
 }
 
@@ -272,10 +290,8 @@ function loadExamInfo(){
 }
 
 document.addEventListener('DOMContentLoaded',function(){
-  initTheme();
-  renderLangSelect();
-  document.getElementById('pageTitle').textContent=pt('examPageTitle');
-  document.getElementById('langLabelText').textContent=pt('langLabel');
+  document.documentElement.setAttribute('data-theme','light');
+  document.title=pt('examTitle')+' · BU2';
+  document.getElementById('exRoot').innerHTML='<div class="pl-loading"><img src="Images/spinner.svg" width="40" height="40" alt=""></div>';
   EDU.onReady(loadExamInfo); // 응시자 이름·소속은 로그인한 계정 값
-
 });
