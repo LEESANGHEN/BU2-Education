@@ -249,7 +249,8 @@ def _ms_start(c, **q):
     return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(r.headers["location"]).query))
 
 def test_ms_off_by_default(client):
-    assert client.get("/api/auth/ms/enabled").json() == {"enabled": False}
+    d = client.get("/api/auth/ms/enabled").json()
+    assert d["enabled"] is False and d["origin"].startswith("http")
     assert client.get("/api/auth/ms/start", follow_redirects=False).status_code == 404
 
 def test_ms_login_creates_staff_session(client, ms):

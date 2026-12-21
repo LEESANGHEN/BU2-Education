@@ -237,11 +237,13 @@ function eduStayOn(){try{return !!localStorage.getItem('edu_last_id');}catch(e){
 function eduSaveId(v,stay){try{sessionStorage.setItem('edu_last_id',v);if(stay)localStorage.setItem('edu_last_id',v);else localStorage.removeItem('edu_last_id');}catch(e){}}
 
 /* 직원 Microsoft 로그인이 서버에서 켜져 있는지(켜져 있으면 회사 메일은 Microsoft 로 보낸다) */
-var EDU_MS=false;
-var EDU_MS_READY=fetch('/api/auth/ms/enabled',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():{};}).then(function(d){EDU_MS=!!d.enabled;},function(){});
+var EDU_MS=false,EDU_MS_ORIGIN='';
+var EDU_MS_READY=fetch('/api/auth/ms/enabled',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():{};}).then(function(d){EDU_MS=!!d.enabled;EDU_MS_ORIGIN=/^https?:\/\/[^\/]+$/.test(d.origin||'')?d.origin:'';},function(){});
 function eduMsGo(hint){
   var stay=!!(document.getElementById('el_stay')||{}).checked;
-  location.href='/api/auth/ms/start?next='+encodeURIComponent(EDU_NEXT||'')+'&stay='+(stay?1:0)+(hint?'&hint='+encodeURIComponent(hint):'');
+  /* Microsoft 가 돌려보내는 주소와 지금 주소가 다르면 그 주소에서 시작한다. 확인용 쿠키가 같은 곳에 있어야 한 번에 로그인된다 */
+  var base=(EDU_MS_ORIGIN&&EDU_MS_ORIGIN!==location.origin)?EDU_MS_ORIGIN:'';
+  location.href=base+'/api/auth/ms/start?next='+encodeURIComponent(EDU_NEXT||'')+'&stay='+(stay?1:0)+(hint?'&hint='+encodeURIComponent(hint):'');
 }
 /* 로그인 창: 회사 메일을 적으면 비밀번호 칸 대신 「Microsoft로 계속」 */
 document.addEventListener('keydown',function(ev){

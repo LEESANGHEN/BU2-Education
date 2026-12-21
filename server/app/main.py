@@ -396,7 +396,9 @@ def _ms_fail(code: str):
 
 @app.get("/api/auth/ms/enabled")
 def ms_on():
-    return {"enabled": ms_enabled()}
+    # origin: Microsoft 가 로그인 뒤 돌려보내는 주소의 출처. 다른 주소(IP 등)로 연 화면은 여기로 옮겨 로그인을 시작해야
+    # 확인용 쿠키가 돌아오는 주소와 같은 곳에 남는다(다르면 콜백에서 쿠키가 없어 「로그인 시간이 지났습니다」가 뜸)
+    return {"enabled": ms_enabled(), "origin": PUBLIC_URL}
 
 @app.get("/api/auth/ms/start")
 def ms_start(next: str = "", stay: int = 0, hint: str = ""):
