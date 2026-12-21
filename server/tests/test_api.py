@@ -356,3 +356,16 @@ def test_inquiry_needs_same_origin(client):
     r = client.post("/api/inquiry", json={"category": "etc", "message": "hello there", "name": "a", "email": "a@b.co"},
                     headers={"Origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_check_admin_only_admins(client):
+    """옛 관리 화면(admin.html) 문지기: 비로그인 401, 교육생·직원 403, 관리자 204"""
+    assert client.get("/api/auth/check-admin").status_code == 401
+    ext = TestClient(main.app); signup(ext)
+    assert approve(ext, 1).status_code == 200
+    other = TestClient(main.app); staff(other, "kim@intekplus.com")
+    assert other.get("/api/auth/check-admin").status_code == 403
+    admin = TestClient(main.app); staff(admin)
+    J(ext, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
+    assert ext.get("/api/auth/check").status_code == 204 and ext.get("/api/auth/check-admin").status_code == 403
+    assert admin.get("/api/auth/check-admin").status_code == 204

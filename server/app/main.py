@@ -475,6 +475,16 @@ def check(req: Request):
         return Response(status_code=401)
     return Response(status_code=204)
 
+@app.get("/api/auth/check-admin")
+def check_admin(req: Request):
+    """nginx auth_request 용(옛 관리 화면 admin.html). 관리자면 204, 로그인 안 했으면 401, 관리자가 아니면 403."""
+    u = current_user(req)
+    if not u or access_state(u) != "ok":
+        return Response(status_code=401)
+    if not public_user(u)["admin"]:
+        return Response(status_code=403)
+    return Response(status_code=204)
+
 @app.post("/api/auth/password")
 def change_pw(body: PwIn, req: Request):
     u = current_user(req)
