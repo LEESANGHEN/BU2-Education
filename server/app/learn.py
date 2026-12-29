@@ -228,8 +228,18 @@ def course_status_api(u=Depends(_need_user)):
 def _cmp_key(code: str):
     return [int(x) if x.isdigit() else 0 for x in str(code).split(".")]
 
+def _drawable(bank_eq) -> dict:
+    """출제할 문항만. 관리자가 「출제 안 함」(off)으로 둔 문항은 원문을 그대로 두고 시험에만 내지 않는다."""
+    out = {}
+    for code, items in (bank_eq or {}).items():
+        on = [q for q in items if not q.get("off")] if isinstance(items, list) else []
+        if on:
+            out[code] = on
+    return out
+
 def _pick(bank_eq: dict, n: int) -> list:
-    codes = [c for c in (bank_eq or {}) if isinstance(bank_eq[c], list) and bank_eq[c]]
+    bank_eq = _drawable(bank_eq)
+    codes = list(bank_eq)
     random.shuffle(codes)
     lists = []
     for c in codes:
@@ -255,7 +265,7 @@ def exam_info(u=Depends(_need_user)):
     bank = get_content("exam_bank")
     eq_info = {}
     for eq, secs in bank.items():
-        cnt = sum(len(v) for v in (secs or {}).values() if isinstance(v, list))
+        cnt = sum(len(v) for v in _drawable(secs).values())
         if cnt:
             eq_info[eq] = {"count": cnt, "size": min(EXAM_SIZE, cnt)}
     return {"equipment": eq_info, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "passRatio": PASS_RATIO,
@@ -419,6 +429,8 @@ def _valid_pool(lst) -> bool:
             return False
         a = q.get("answer")
         if not isinstance(a, int) or isinstance(a, bool) or not 0 <= a < len(q["choices"]):
+            return False
+        if "off" in q and not isinstance(q["off"], bool):
             return False
     return True
 

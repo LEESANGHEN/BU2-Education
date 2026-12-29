@@ -226,3 +226,24 @@ def test_daily_limit_holds_under_parallel_starts(client):
     with ThreadPoolExecutor(8) as ex:
         codes = list(ex.map(lambda _: J(client, "/api/exam/start", {"equipment": "smtv"}).status_code, range(8)))
     assert codes.count(200) == 3 and codes.count(429) == 5, codes
+
+
+def test_off_questions_are_kept_but_not_drawn(client):
+    """「출제 안 함」 문항은 원문 그대로 남고 시험에는 나오지 않는다."""
+    admin = TestClient(main.app); staff(admin)
+    on, off = Q(), Q()
+    on["q"], off["q"] = {"ko": "나오는 문항"}, {"ko": "안 나오는 문항"}
+    off["off"] = True
+    bank = {"smtv": {"1.1.1": [on, off], "1.1.2": [dict(off)]}}
+    assert J(admin, "/api/admin/learning/exam-bank", {"value": bank}).json()["ok"]
+    assert admin.get("/api/admin/learning").json()["examBank"] == bank      # 원문·표시 그대로
+    assert admin.get("/api/exam/info").json()["equipment"]["smtv"]["count"] == 1
+    for _ in range(5):
+        qs = J(admin, "/api/exam/start", {"equipment": "smtv"}).json()["questions"]
+        assert [q["q"]["ko"] for q in qs] == ["나오는 문항"]
+    # 모두 끄면 시험이 열리지 않고, 표시 값은 참/거짓만 받는다
+    assert J(admin, "/api/admin/learning/exam-bank", {"value": {"smtv": {"1.1.1": [off]}}}).json()["ok"]
+    assert J(admin, "/api/exam/start", {"equipment": "smtv"}).status_code == 404
+    assert "smtv" not in admin.get("/api/exam/info").json()["equipment"]
+    bad = dict(on, off="yes")
+    assert J(admin, "/api/admin/learning/exam-bank", {"value": {"smtv": {"1.1.1": [bad]}}}).status_code == 400

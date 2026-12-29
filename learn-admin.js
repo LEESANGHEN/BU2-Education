@@ -153,12 +153,12 @@ function laQuestionsHtml(){
   var q=LA.qa;if(q.pool.length===0&&!q.dirty)laQaLoadPool();
   var isExam=q.store==='exam',secs=laSecs(q.equip);
   var hasOv=!isExam&&!!(((LA.data.quizOverrides||{})[q.equip]||{})[q.code]||[]).length;
-  var bankN=Object.keys((LA.data.examBank||{})[q.equip]||{}).reduce(function(n,c){return n+(LA.data.examBank[q.equip][c]||[]).length;},0);
+  var bankN=0,offN=0;Object.keys((LA.data.examBank||{})[q.equip]||{}).forEach(function(c){(LA.data.examBank[q.equip][c]||[]).forEach(function(x){bankN++;if(x.off)offN++;});});
   return '<div class="e-seg" style="max-width:360px"><button class="'+(isExam?'':'on')+'" onclick="laQaSet(\'store\',\'quiz\')">사전학습 퀴즈</button><button class="'+(isExam?'on':'')+'" onclick="laQaSet(\'store\',\'exam\')">필기평가 문제은행</button></div>'
     +'<div class="la-qbar"><select class="e-in" onchange="laQaSet(\'equip\',this.value)">'+EQUIPMENT_LIST.map(function(e){return '<option value="'+e.id+'"'+(e.id===q.equip?' selected':'')+'>'+eesc(e.name)+'</option>';}).join('')+'</select>'
       +'<select class="e-in" style="flex:2" onchange="laQaSet(\'code\',this.value)">'+secs.map(function(s){return '<option value="'+eesc(s.code)+'"'+(s.code===q.code?' selected':'')+'>'+eesc(s.code)+' '+eesc((s.title&&s.title.ko)||'')+'</option>';}).join('')+'</select></div>'
     +'<p class="la-note" style="margin:0 0 16px">'+(isExam
-      ?'필기평가는 응시할 때마다 이 문제은행에서 섹션별로 고르게 20문항을 뽑고 서버가 채점합니다. 정답은 응시자에게 보내지 않습니다. 이 설비 문제은행 '+bankN+'문항, 이 섹션 '+q.pool.length+'문항.'
+      ?'필기평가는 응시할 때마다 이 문제은행에서 섹션별로 고르게 20문항을 뽑고 서버가 채점합니다. 정답은 응시자에게 보내지 않습니다. 이 설비 문제은행 '+bankN+'문항'+(offN?' 중 '+(bankN-offN)+'문항을 출제':'')+', 이 섹션 '+q.pool.length+'문항. 「출제 안 함」으로 바꾼 문항은 지워지지 않고 시험에만 나오지 않습니다.'
       :(hasOv?'이 섹션은 관리자가 고친 문제를 쓰고 있습니다. ':'이 섹션은 기본 문제를 쓰고 있습니다. ')+'사전학습은 섹션마다 이 중 1~2문항을 교육생별로 골라 보여 줍니다.')
       +(hasOv?' <button class="e-btn sm" onclick="laQaReset()">기본 문제로 되돌리기</button>':'')+'</p>'
     +q.pool.map(laQaCard).join('')
@@ -167,7 +167,10 @@ function laQuestionsHtml(){
 }
 function laQaCard(item,qi){
   var langs=function(obj,idp,setter){return LA_LANGS.map(function(l){return '<label class="la-lang"><span>'+l[1]+'</span><input class="e-in" id="'+idp+l[0]+'" value="'+eesc(obj[l[0]]||'')+'" oninput="'+setter+'(\''+l[0]+'\',this.value)"></label>';}).join('');};
-  return '<article class="la-q" id="la_q_'+qi+'"><div class="la-q-hd"><b>문항 '+(qi+1)+'</b><button class="e-btn sm danger" onclick="laQaDel('+qi+')">삭제</button></div>'
+  var off=LA.qa.store==='exam'&&!!item.off;
+  return '<article class="la-q'+(off?' off':'')+'" id="la_q_'+qi+'"><div class="la-q-hd"><b>문항 '+(qi+1)+(off?' <span class="la-off">출제 안 함</span>':'')+'</b><span>'
+      +(LA.qa.store==='exam'?'<button class="e-btn sm" onclick="laQaOff('+qi+')">'+(off?'다시 출제':'출제 안 함')+'</button> ':'')
+      +'<button class="e-btn sm danger" onclick="laQaDel('+qi+')">삭제</button></span></div>'
     +'<div class="la-langs">'+langs(item.q,'la_q'+qi+'_','(function(k,v){LA.qa.pool['+qi+'].q[k]=v;LA.qa.dirty=true;})')+'</div>'
     +item.choices.map(function(ch,ci){
       return '<div class="la-choice'+(item.answer===ci?' ans':'')+'"><label class="la-radio"><input type="radio" name="la_ans_'+qi+'"'+(item.answer===ci?' checked':'')+' onchange="LA.qa.pool['+qi+'].answer='+ci+';LA.qa.dirty=true;amRender()"> 보기 '+(ci+1)+(item.answer===ci?' (정답)':'')+'</label>'
@@ -179,6 +182,7 @@ function laQaAdd(){
   LA.qa.pool.push({q:blank(),choices:[blank(),blank(),blank(),blank()],answer:0});LA.qa.dirty=true;amRender();
   var el=document.getElementById('la_q_'+(LA.qa.pool.length-1));if(el)el.scrollIntoView({behavior:'smooth',block:'center'});
 }
+function laQaOff(qi){var it=LA.qa.pool[qi];if(it.off)delete it.off;else it.off=true;LA.qa.dirty=true;amRender();}
 function laQaDel(qi){if(!confirm('문항 '+(qi+1)+'을 지울까요? 저장을 눌러야 반영됩니다.'))return;LA.qa.pool.splice(qi,1);LA.qa.dirty=true;amRender();}
 function laQaValid(){
   for(var i=0;i<LA.qa.pool.length;i++){
