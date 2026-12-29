@@ -18,7 +18,7 @@ ko:{
   st1:'회원가입',st1d:'이름, 이메일, 소속을 적어 가입을 신청합니다.',st2:'승인',st2d:'교육 담당자가 확인하고 교육 기간을 정해 승인합니다.',st3:'사전학습',st3d:'로그인해 자료를 보고 퀴즈를 풉니다.',st4:'방문 교육·평가',st4d:'본사에서 교육을 받고 필기·실기평가를 봅니다.',st5:'이수증',st5d:'단계 승인 후 이수증이 발급됩니다.',
   contactT:'교육 문의',contactP:'교육 일정, 가입 승인, 평가 결과 등은 BU2 기술운영1그룹 교육 담당자에게 문의해 주세요.',
   foot:'BU2 기술운영1그룹 교육 담당',
-  myT:'내 과정',myAll:'내 과정 전체 보기',btnCourse:'사전학습·필기평가',stepPre:'사전학습',stepExam:'필기평가',stepDone:'이수',secOf:'{0}/{1} 섹션',examLocked:'사전학습을 마치면 열립니다',examReady:'응시할 수 있습니다',examBest:'최고 {0}%',doneOn:'{0} 이수',notYet:'아직',btnStart:'사전학습 시작',btnResume:'이어서 학습',btnExamGo:'필기평가 보기',btnResult:'결과 보기',daysLeft:'열람 기간 {0}일 남음',lastDay:'오늘이 열람 마지막 날입니다',
+  myT:'사전학습',myAll:'사전학습 전체 보기',btnCourse:'사전학습·필기평가',stepPre:'사전학습',stepExam:'필기평가',stepDone:'이수',secOf:'{0}/{1} 섹션',examLocked:'사전학습을 마치면 열립니다',examReady:'응시할 수 있습니다',examBest:'최고 {0}%',doneOn:'{0} 이수',notYet:'아직',btnStart:'사전학습 시작',btnResume:'이어서 학습',btnExamGo:'필기평가 보기',btnResult:'결과 보기',daysLeft:'열람 기간 {0}일 남음',lastDay:'오늘이 열람 마지막 날입니다',
   statEq:'교육 설비',statLv:'단계별 과정',statLang:'화면 언어',more:'자세히 보기',pathMore:'단계별 평가 기준과 이수증 안내 보기'
 },
 en:{
@@ -34,7 +34,7 @@ en:{
   st1:'Sign up',st1d:'Request access with your name, email, and organization.',st2:'Approval',st2d:'The coordinator reviews and approves your training period.',st3:'Pre-Learning',st3d:'Log in, study the materials, and take quizzes.',st4:'On-site training',st4d:'Train at HQ and take written and practical assessments.',st5:'Certificate',st5d:'A certificate is issued after level approval.',
   contactT:'Contact',contactP:'For schedules, sign-up approval, or results, please contact the BU2 Technical Operations Group 1 training coordinator.',
   foot:'BU2 Technical Operations Group 1 · Training Coordinator',
-  myT:'My Courses',myAll:'See all my courses',btnCourse:'Pre-learning & exam',stepPre:'Pre-learning',stepExam:'Written exam',stepDone:'Completed',secOf:'{0}/{1} sections',examLocked:'Opens when you finish pre-learning',examReady:'Ready to take',examBest:'Best {0}%',doneOn:'Completed {0}',notYet:'Not yet',btnStart:'Start pre-learning',btnResume:'Continue',btnExamGo:'Take the written exam',btnResult:'View results',daysLeft:'Days of access left: {0}',lastDay:'Today is the last day of your access',
+  myT:'Pre-Learning',myAll:'See all pre-learning',btnCourse:'Pre-learning & exam',stepPre:'Pre-learning',stepExam:'Written exam',stepDone:'Completed',secOf:'{0}/{1} sections',examLocked:'Opens when you finish pre-learning',examReady:'Ready to take',examBest:'Best {0}%',doneOn:'Completed {0}',notYet:'Not yet',btnStart:'Start pre-learning',btnResume:'Continue',btnExamGo:'Take the written exam',btnResult:'View results',daysLeft:'Days of access left: {0}',lastDay:'Today is the last day of your access',
   statEq:'Equipment',statLv:'Training levels',statLang:'Languages',more:'Learn more',pathMore:'See assessment criteria and certificates'
 },
 'zh-CN':{
@@ -50,7 +50,7 @@ en:{
   st1:'注册',st1d:'填写姓名、邮箱和所属公司申请注册。',st2:'审批',st2d:'培训负责人审核并设定培训期间后批准。',st3:'预学习',st3d:'登录后学习资料并完成测验。',st4:'到访培训·评估',st4d:'在总部接受培训并参加笔试和实操评估。',st5:'结业证书',st5d:'阶段批准后颁发结业证书。',
   contactT:'培训咨询',contactP:'培训日程、注册审批、评估结果等，请咨询BU2技术运营1组培训负责人。',
   foot:'BU2 技术运营1组 · 培训负责人',
-  myT:'我的课程',myAll:'查看全部课程',btnCourse:'预学习·笔试',stepPre:'预学习',stepExam:'笔试',stepDone:'结业',secOf:'{0}/{1} 节',examLocked:'完成预学习后开放',examReady:'可以参加',examBest:'最高 {0}%',doneOn:'{0} 结业',notYet:'尚未',btnStart:'开始预学习',btnResume:'继续学习',btnExamGo:'参加笔试',btnResult:'查看结果',daysLeft:'访问期限还剩 {0} 天',lastDay:'今天是访问期限的最后一天',
+  myT:'预学习',myAll:'查看全部预学习',btnCourse:'预学习·笔试',stepPre:'预学习',stepExam:'笔试',stepDone:'结业',secOf:'{0}/{1} 节',examLocked:'完成预学习后开放',examReady:'可以参加',examBest:'最高 {0}%',doneOn:'{0} 结业',notYet:'尚未',btnStart:'开始预学习',btnResume:'继续学习',btnExamGo:'参加笔试',btnResult:'查看结果',daysLeft:'访问期限还剩 {0} 天',lastDay:'今天是访问期限的最后一天',
   statEq:'培训设备',statLv:'分阶段课程',statLang:'界面语言',more:'了解详情',pathMore:'查看各阶段评估标准与证书说明'
 },
 'zh-TW':{
@@ -66,7 +66,7 @@ en:{
   st1:'註冊',st1d:'填寫姓名、電子郵件與所屬公司申請註冊。',st2:'核准',st2d:'教育負責人審核並設定教育期間後核准。',st3:'事前學習',st3d:'登入後學習資料並完成測驗。',st4:'到訪教育·評估',st4d:'在總部接受教育並參加筆試與實作評估。',st5:'結業證書',st5d:'階段核准後核發結業證書。',
   contactT:'教育諮詢',contactP:'教育日程、註冊核准、評估結果等，請洽BU2技術營運1組教育負責人。',
   foot:'BU2 技術營運1組 · 教育負責人',
-  myT:'我的課程',myAll:'查看全部課程',btnCourse:'事前學習·筆試',stepPre:'事前學習',stepExam:'筆試',stepDone:'結業',secOf:'{0}/{1} 節',examLocked:'完成事前學習後開放',examReady:'可以應試',examBest:'最高 {0}%',doneOn:'{0} 結業',notYet:'尚未',btnStart:'開始事前學習',btnResume:'繼續學習',btnExamGo:'參加筆試',btnResult:'查看結果',daysLeft:'閱覽期限還剩 {0} 天',lastDay:'今天是閱覽期限的最後一天',
+  myT:'事前學習',myAll:'查看全部事前學習',btnCourse:'事前學習·筆試',stepPre:'事前學習',stepExam:'筆試',stepDone:'結業',secOf:'{0}/{1} 節',examLocked:'完成事前學習後開放',examReady:'可以應試',examBest:'最高 {0}%',doneOn:'{0} 結業',notYet:'尚未',btnStart:'開始事前學習',btnResume:'繼續學習',btnExamGo:'參加筆試',btnResult:'查看結果',daysLeft:'閱覽期限還剩 {0} 天',lastDay:'今天是閱覽期限的最後一天',
   statEq:'教育設備',statLv:'分階段課程',statLang:'介面語言',more:'了解詳情',pathMore:'查看各階段評估標準與證書說明'
 },
 ja:{
@@ -82,7 +82,7 @@ ja:{
   st1:'会員登録',st1d:'氏名、メールアドレス、所属を入力して登録を申請します。',st2:'承認',st2d:'教育担当者が確認し、教育期間を決めて承認します。',st3:'事前学習',st3d:'ログインして資料を学習し、クイズに回答します。',st4:'訪問教育・評価',st4d:'本社で教育を受け、筆記・実技評価を受けます。',st5:'修了証',st5d:'段階の承認後に修了証が発行されます。',
   contactT:'教育のお問い合わせ',contactP:'教育日程、登録承認、評価結果などは、BU2技術運営1グループの教育担当者までお問い合わせください。',
   foot:'BU2 技術運営1グループ · 教育担当',
-  myT:'マイコース',myAll:'マイコースをすべて見る',btnCourse:'事前学習・筆記試験',stepPre:'事前学習',stepExam:'筆記試験',stepDone:'修了',secOf:'{0}/{1} セクション',examLocked:'事前学習を終えると受験できます',examReady:'受験できます',examBest:'最高 {0}%',doneOn:'{0} 修了',notYet:'まだ',btnStart:'事前学習を始める',btnResume:'続きから学習',btnExamGo:'筆記試験を受ける',btnResult:'結果を見る',daysLeft:'閲覧期間はあと {0} 日',lastDay:'今日が閲覧期間の最終日です',
+  myT:'事前学習',myAll:'事前学習をすべて見る',btnCourse:'事前学習・筆記試験',stepPre:'事前学習',stepExam:'筆記試験',stepDone:'修了',secOf:'{0}/{1} セクション',examLocked:'事前学習を終えると受験できます',examReady:'受験できます',examBest:'最高 {0}%',doneOn:'{0} 修了',notYet:'まだ',btnStart:'事前学習を始める',btnResume:'続きから学習',btnExamGo:'筆記試験を受ける',btnResult:'結果を見る',daysLeft:'閲覧期間はあと {0} 日',lastDay:'今日が閲覧期間の最終日です',
   statEq:'教育設備',statLv:'レベル別コース',statLang:'表示言語',more:'詳しく見る',pathMore:'レベル別の評価基準と修了証の案内を見る'
 },
 vi:{
@@ -98,7 +98,7 @@ vi:{
   st1:'Đăng ký',st1d:'Gửi yêu cầu với họ tên, email và đơn vị.',st2:'Phê duyệt',st2d:'Người phụ trách xem xét và phê duyệt thời gian đào tạo.',st3:'Học trước',st3d:'Đăng nhập, học tài liệu và làm bài trắc nghiệm.',st4:'Đào tạo tại chỗ',st4d:'Đào tạo tại trụ sở và làm bài thi viết, đánh giá thực hành.',st5:'Chứng nhận',st5d:'Cấp chứng nhận sau khi phê duyệt cấp độ.',
   contactT:'Liên hệ',contactP:'Về lịch đào tạo, phê duyệt đăng ký hoặc kết quả đánh giá, vui lòng liên hệ người phụ trách đào tạo của BU2 Technical Operations Group 1.',
   foot:'BU2 Technical Operations Group 1 · Phụ trách đào tạo',
-  myT:'Khóa học của tôi',myAll:'Xem tất cả khóa học',btnCourse:'Học trước & thi viết',stepPre:'Học trước',stepExam:'Thi viết',stepDone:'Hoàn thành',secOf:'{0}/{1} phần',examLocked:'Mở sau khi hoàn thành phần học trước',examReady:'Có thể làm bài',examBest:'Cao nhất {0}%',doneOn:'Hoàn thành {0}',notYet:'Chưa',btnStart:'Bắt đầu học trước',btnResume:'Học tiếp',btnExamGo:'Làm bài thi viết',btnResult:'Xem kết quả',daysLeft:'Còn {0} ngày truy cập',lastDay:'Hôm nay là ngày truy cập cuối cùng',
+  myT:'Học trước',myAll:'Xem tất cả phần học trước',btnCourse:'Học trước & thi viết',stepPre:'Học trước',stepExam:'Thi viết',stepDone:'Hoàn thành',secOf:'{0}/{1} phần',examLocked:'Mở sau khi hoàn thành phần học trước',examReady:'Có thể làm bài',examBest:'Cao nhất {0}%',doneOn:'Hoàn thành {0}',notYet:'Chưa',btnStart:'Bắt đầu học trước',btnResume:'Học tiếp',btnExamGo:'Làm bài thi viết',btnResult:'Xem kết quả',daysLeft:'Còn {0} ngày truy cập',lastDay:'Hôm nay là ngày truy cập cuối cùng',
   statEq:'Thiết bị',statLv:'Cấp độ đào tạo',statLang:'Ngôn ngữ',more:'Xem chi tiết',pathMore:'Xem tiêu chí đánh giá và chứng nhận'
 }
 };
