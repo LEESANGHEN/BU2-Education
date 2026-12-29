@@ -35,7 +35,7 @@ var PRELEARN_CHAPTERS_NBGA=[
     }),
     slN(8,{
       en:'In the interference experiment using monochromatic light as a light source, the light becomes stronger where the crest overlap, and the light becomes weaker where the crest and trough overlap. As a result, the lightest part and the darkest part alternately appear, resulting in an interference pattern.',
-      ko:'단색광을 광원으로 사용해서 간섭 실험을 하면, 마루와 마루가 겹치는 곳에서는 빛이 강해지고, 골과 골이 겹치는 곳에서는 빛이 약해진다. 그 결과, 빛이 가장 밝은 부분과 가장 어두운 부분이 번갈아 나타나게 되어 간섭 무늬가 생긴다.',
+      ko:'단색광을 광원으로 사용해서 간섭 실험을 하면, 마루와 마루가 겹치는 곳에서는 빛이 강해지고, 마루와 골이 겹치는 곳에서는 빛이 약해진다. 그 결과, 빛이 가장 밝은 부분과 가장 어두운 부분이 번갈아 나타나게 되어 간섭 무늬가 생긴다.',
       zhCN:'使用单色光作为光源进行干涉实验时,波峰与波峰重叠处光会增强,波峰与波谷重叠处光会减弱。因此,最亮和最暗的部分交替出现,形成干涉条纹。',
       zhTW:'使用單色光作為光源進行干涉實驗時,波峰與波峰重疊處光會增強,波峰與波谷重疊處光會減弱。因此,最亮和最暗的部分交替出現,形成干涉條紋。',
       ja:'単色光を光源として干渉実験を行うと、山と山が重なる箇所では光が強くなり、山と谷が重なる箇所では光が弱くなる。その結果、最も明るい部分と最も暗い部分が交互に現れ、干渉縞が生じる。'
@@ -269,7 +269,7 @@ var PRELEARN_CHAPTERS_NBGA=[
   ]},
   {code:'1.3.2',title:{en:'Safety Sticker',ko:'안전 스티커',zhCN:'安全标签',zhTW:'安全標籤',ja:'安全ステッカー'},slides:[
     dividerN(65),
-    slN(66,imgOnlyN(66,{en:'(safety sticker locations on the equipment)',ko:'(설비에 부착된 안전 스티커 위치)',zhCN:'(设备上安全标签的贴附位置)',zhTW:'(設備上安全標籤的貼附位置)',ja:'(設備に貼付された安全ステッカーの位置)'}))
+    slN(66,{en:'Check the types of safety stickers and their warnings in the image above.',ko:'위 이미지에서 안전 스티커의 종류와 경고 내용을 확인하세요.',zhCN:'请在上方图片中确认安全标签的种类和警告内容。',zhTW:'請在上方圖片中確認安全標籤的種類和警告內容。',ja:'上の画像で安全ステッカーの種類と警告内容を確認してください。',vi:'Hãy xem các loại nhãn an toàn và nội dung cảnh báo trong hình ảnh phía trên.'})
   ]},
   {code:'1.3.3',title:{en:'Power Supply & Interlock',ko:'전원 공급 및 인터록',zhCN:'电源供应与联锁',zhTW:'電源供應與聯鎖',ja:'電源供給及びインターロック'},slides:[
     dividerN(67),
@@ -317,10 +317,10 @@ var PRELEARN_CHAPTERS_NBGA=[
     }),
     slN(74,{
       en:'Auto Mode — Motor power can be supplied only when the upper doors are all closed and locked. When an alarm occurs during automatic operation: 1) click the \'Reset\' button, 2) release the Door Interlock, 3) open the door and resolve the point where the alarm occurred, 4) close the door and switch the door interlock to Lock, 5) click the \'Lot Start\' button to start automatic operation. Teach Mode — Motor power can be supplied even when the upper door is open and unlocked. Auto/Teach mode can be changed via handler program output.',
-      ko:'Auto Mode- 상부 도어가 모두 닫히고 잠겼을 때만 모터 전원을 공급할 수 있습니다. 자동운전 중 알람이 발생할 경우 조치사항은 다음과 같습니다. A. 알람이 발생하면 \'Reset\' 버튼을 클릭합니다. B. 도어 인터록을 해제합니다. C. 문을 열고 알람이 발생한 지점을 해결합니다. D. 도어를 닫고 도어 인터락을 Lock으로 전환합니다. E. \'Lot Start\' 버튼을 클릭하여 자동 운전을 시작합니다. Teach Mode- 상부 도어를 열고 잠금을 해제한 상태에서도 모터 전원을 공급할 수 있습니다. Auto/Teach Mode를 Handler 프로그램 I/O 설정으로 변경할 수 있습니다.',
-      zhCN:'Auto Mode — 仅当上部所有门均关闭并锁定时才能供应马达电源。自动运转中发生警报时的处理步骤如下:A.发生警报时点击"Reset"按钮;B.解除门联锁;C.打开门解决警报发生的位置;D.关闭门并将门联锁切换为Lock;E.点击"Lot Start"按钮开始自动运转。Teach Mode — 即使上部门打开且解锁,也可供应马达电源。可通过Handler程序I/O设置切换Auto/Teach模式。',
-      zhTW:'Auto Mode — 僅當上部所有門均關閉並鎖定時才能供應馬達電源。自動運轉中發生警報時的處理步驟如下:A.發生警報時點擊"Reset"按鈕;B.解除門聯鎖;C.打開門解決警報發生的位置;D.關閉門並將門聯鎖切換為Lock;E.點擊"Lot Start"按鈕開始自動運轉。Teach Mode — 即使上部門打開且解鎖,也可供應馬達電源。可透過Handler程式I/O設定切換Auto/Teach模式。',
-      ja:'Auto Mode — 上部ドアがすべて閉じられロックされている場合のみモーター電源を供給できます。自動運転中にアラームが発生した場合の対応は次の通りです。A. アラーム発生時に「Reset」ボタンをクリックします。B. ドアインターロックを解除します。C. ドアを開けアラーム発生箇所を解決します。D. ドアを閉じドアインターロックをLockに切り替えます。E. 「Lot Start」ボタンをクリックして自動運転を開始します。Teach Mode — 上部ドアが開いてロック解除された状態でもモーター電源を供給できます。Auto/Teach ModeはHandlerプログラムI/O設定で切り替え可能です。'
+      ko:'Auto Mode- 상부 도어가 모두 닫히고 잠겼을 때만 모터 전원을 공급할 수 있습니다. 자동운전 중 알람이 발생할 경우 조치사항은 다음과 같습니다. A. 알람이 발생하면 \'Reset\' 버튼을 클릭합니다. B. 도어 인터록을 해제합니다. C. 문을 열고 알람이 발생한 지점을 해결합니다. D. 도어를 닫고 도어 인터락을 Lock으로 전환합니다. E. \'Lot Start\' 버튼을 클릭하여 자동 운전을 시작합니다. Teach Mode- 상부 도어를 열고 잠금을 해제한 상태에서도 모터 전원을 공급할 수 있습니다. Auto/Teach Mode를 Handler 프로그램의 Output에서 변경할 수 있습니다.',
+      zhCN:'Auto Mode — 仅当上部所有门均关闭并锁定时才能供应马达电源。自动运转中发生警报时的处理步骤如下:A.发生警报时点击"Reset"按钮;B.解除门联锁;C.打开门解决警报发生的位置;D.关闭门并将门联锁切换为Lock;E.点击"Lot Start"按钮开始自动运转。Teach Mode — 即使上部门打开且解锁,也可供应马达电源。可通过Handler程序的Output切换Auto/Teach模式。',
+      zhTW:'Auto Mode — 僅當上部所有門均關閉並鎖定時才能供應馬達電源。自動運轉中發生警報時的處理步驟如下:A.發生警報時點擊"Reset"按鈕;B.解除門聯鎖;C.打開門解決警報發生的位置;D.關閉門並將門聯鎖切換為Lock;E.點擊"Lot Start"按鈕開始自動運轉。Teach Mode — 即使上部門打開且解鎖,也可供應馬達電源。可透過Handler程式的Output切換Auto/Teach模式。',
+      ja:'Auto Mode — 上部ドアがすべて閉じられロックされている場合のみモーター電源を供給できます。自動運転中にアラームが発生した場合の対応は次の通りです。A. アラーム発生時に「Reset」ボタンをクリックします。B. ドアインターロックを解除します。C. ドアを開けアラーム発生箇所を解決します。D. ドアを閉じドアインターロックをLockに切り替えます。E. 「Lot Start」ボタンをクリックして自動運転を開始します。Teach Mode — 上部ドアが開いてロック解除された状態でもモーター電源を供給できます。Auto/Teach ModeはHandlerプログラムのOutputで切り替え可能です。'
     }),
     slN(75,{
       en:'In order to supply motor power, the 4 EMS Buttons installed in the facility (SEMCO, SEMV, Kyocera) must be kept in the pull state. If even one of the four EMS Buttons is pushed, the motor power cannot be supplied. The EMS button is used to cut off the motor power in case of emergency.',
@@ -563,10 +563,10 @@ var PRELEARN_CHAPTERS_NBGA=[
     }),
     slN(113,{
       en:'If the system is not ready, check the following: Handler — proceed with initialization. Vision — click the Connect Vision button; if it does not connect, check 1) Vision PC IP, 2) Host P/G Ver <-> Vision P/G Ver match, 3) Vision P/G status. AF1, AF2 — check LAN connection status with AF. Motor — make sure the OP panel is powered on, or verify that the EMS switch is in a normal state. Interlock — make sure all doors in the facility are closed and click the Interlock button to lock the door.',
-      ko:'만약 시스템 상태가 준비되지 않았다면 아래의 내용을 확인한다. - Handler : Initialize를 진행한다. - Vision : Connect Vision Button을 클릭한다. 만약 연결되지 않는다면 1) Vision PC IP를 체크한다. 2) Host P/G version과 Vision P/G version이 알맞게 설치되었는지 확인한다. 3) Vision P/G 실행 상태를 확인한다. - AF1, AF2 : AF Controller의 전원이 켜져 있는지 확인하고 Disconnect 후 다시 연결한다. - Motor : OP Panel의 전원이 On되어 있는지 확인한다. 또는 EMS 스위치가 정상 상태인지 확인한다. - Interlock : 설비의 모든 도어가 닫혀 있는지 확인하고 Interlock 버튼을 클릭하여 도어를 잠근다.',
-      zhCN:'若系统状态未就绪,请确认以下内容。- Handler:进行Initialize。- Vision:点击Connect Vision按钮。若无法连接,请1)检查Vision PC IP;2)确认Host P/G版本与Vision P/G版本是否匹配;3)确认Vision P/G运行状态。- AF1、AF2:确认AF Controller电源是否开启,断开后重新连接。- Motor:确认OP Panel电源是否为On,或确认EMS开关是否处于正常状态。- Interlock:确认设备所有门是否关闭,并点击Interlock按钮锁门。',
-      zhTW:'若系統狀態未就緒,請確認以下內容。- Handler:進行Initialize。- Vision:點擊Connect Vision按鈕。若無法連接,請1)檢查Vision PC IP;2)確認Host P/G版本與Vision P/G版本是否匹配;3)確認Vision P/G運行狀態。- AF1、AF2:確認AF Controller電源是否開啟,斷開後重新連接。- Motor:確認OP Panel電源是否為On,或確認EMS開關是否處於正常狀態。- Interlock:確認設備所有門是否關閉,並點擊Interlock按鈕鎖門。',
-      ja:'システム状態が準備できていない場合は以下を確認する。- Handler:Initializeを行う。- Vision:Connect Visionボタンをクリックする。接続できない場合は1)Vision PCのIPを確認する。2)Host P/GバージョンとVision P/Gバージョンが正しくインストールされているか確認する。3)Vision P/Gの実行状態を確認する。- AF1、AF2:AF Controllerの電源が入っているか確認し、Disconnect後に再接続する。- Motor:OP Panelの電源がOnになっているか確認する。またはEMSスイッチが正常状態か確認する。- Interlock:設備のすべてのドアが閉じているか確認し、Interlockボタンをクリックしてドアをロックする。'
+      ko:'만약 시스템 상태가 준비되지 않았다면 아래의 내용을 확인한다. - Handler : Initialize를 진행한다. - Vision : Connect Vision Button을 클릭한다. 만약 연결되지 않는다면 1) Vision PC IP를 체크한다. 2) Host P/G version과 Vision P/G version이 알맞게 설치되었는지 확인한다. 3) Vision P/G 실행 상태를 확인한다. - AF1, AF2 : AF와의 LAN 연결 상태를 확인한다. - Motor : OP Panel의 전원이 On되어 있는지 확인한다. 또는 EMS 스위치가 정상 상태인지 확인한다. - Interlock : 설비의 모든 도어가 닫혀 있는지 확인하고 Interlock 버튼을 클릭하여 도어를 잠근다.',
+      zhCN:'若系统状态未就绪,请确认以下内容。- Handler:进行Initialize。- Vision:点击Connect Vision按钮。若无法连接,请1)检查Vision PC IP;2)确认Host P/G版本与Vision P/G版本是否匹配;3)确认Vision P/G运行状态。- AF1、AF2:确认与AF的LAN连接状态。- Motor:确认OP Panel电源是否为On,或确认EMS开关是否处于正常状态。- Interlock:确认设备所有门是否关闭,并点击Interlock按钮锁门。',
+      zhTW:'若系統狀態未就緒,請確認以下內容。- Handler:進行Initialize。- Vision:點擊Connect Vision按鈕。若無法連接,請1)檢查Vision PC IP;2)確認Host P/G版本與Vision P/G版本是否匹配;3)確認Vision P/G運行狀態。- AF1、AF2:確認與AF的LAN連接狀態。- Motor:確認OP Panel電源是否為On,或確認EMS開關是否處於正常狀態。- Interlock:確認設備所有門是否關閉,並點擊Interlock按鈕鎖門。',
+      ja:'システム状態が準備できていない場合は以下を確認する。- Handler:Initializeを行う。- Vision:Connect Visionボタンをクリックする。接続できない場合は1)Vision PCのIPを確認する。2)Host P/GバージョンとVision P/Gバージョンが正しくインストールされているか確認する。3)Vision P/Gの実行状態を確認する。- AF1、AF2:AFとのLAN接続状態を確認する。- Motor:OP Panelの電源がOnになっているか確認する。またはEMSスイッチが正常状態か確認する。- Interlock:設備のすべてのドアが閉じているか確認し、Interlockボタンをクリックしてドアをロックする。'
     })
   ]},
   {code:'2.2.3',title:{en:'Host Operation UI',ko:'Host 운영 화면(UI)',zhCN:'Host 操作界面(UI)',zhTW:'Host 操作介面(UI)',ja:'Host操作画面(UI)'},slides:[
@@ -788,10 +788,10 @@ var PRELEARN_QUIZ_NBGA={
 ],
 '1.3.2':[
   {q:{en:'What does the content covered in this section concern?',ko:'이 섹션에서 다루는 내용은 무엇에 관한 것입니까?',zhCN:'本节内容涉及什么?',zhTW:'本節內容涉及什麼?',ja:'このセクションで扱う内容は何に関するものですか?'},
-   choices:[{en:'Safety sticker locations attached on the equipment',ko:'설비에 부착된 안전 스티커의 위치',zhCN:'设备上安全标签的贴附位置',zhTW:'設備上安全標籤的貼附位置',ja:'設備に貼付された安全ステッカーの位置'},{en:'Network cable wiring',ko:'네트워크 케이블 배선',zhCN:'网络电缆布线',zhTW:'網路電纜佈線',ja:'ネットワークケーブル配線'},{en:'Vision camera specifications',ko:'비전 카메라 사양',zhCN:'视觉相机规格',zhTW:'視覺相機規格',ja:'ビジョンカメラ仕様'},{en:'Recipe backup procedure',ko:'레시피 백업 절차',zhCN:'配方备份程序',zhTW:'配方備份程序',ja:'レシピバックアップ手順'}],
+   choices:[{en:'Safety stickers attached to the equipment',ko:'설비에 부착된 안전 스티커',zhCN:'设备上粘贴的安全标签',zhTW:'設備上黏貼的安全標籤',ja:'設備に貼付された安全ステッカー',vi:'Các nhãn an toàn (safety sticker) dán trên thiết bị'},{en:'Network cable wiring',ko:'네트워크 케이블 배선',zhCN:'网络电缆布线',zhTW:'網路電纜佈線',ja:'ネットワークケーブル配線'},{en:'Vision camera specifications',ko:'비전 카메라 사양',zhCN:'视觉相机规格',zhTW:'視覺相機規格',ja:'ビジョンカメラ仕様'},{en:'Recipe backup procedure',ko:'레시피 백업 절차',zhCN:'配方备份程序',zhTW:'配方備份程序',ja:'レシピバックアップ手順'}],
    answer:0},
   {q:{en:'According to this section, what should trainees do based on the image provided?',ko:'본 섹션에 따르면, 교육생은 제공된 이미지를 보고 무엇을 해야 합니까?',zhCN:'根据本节内容,学员应根据所提供的图片做什么?',zhTW:'根據本節內容,學員應根據所提供的圖片做什麼?',ja:'本セクションによると、受講者は提供された画像を見て何をすべきですか?'},
-   choices:[{en:'Refer to the labeled parts/safety sticker locations shown in the image',ko:'이미지에 표시된 부품 명칭 및 안전 스티커 위치를 확인한다',zhCN:'参考图片中标注的部件名称及安全标签位置',zhTW:'參考圖片中標註的零件名稱及安全標籤位置',ja:'画像に表示された部品名称及び安全ステッカーの位置を確認する'},{en:'Memorize the exact torque value for each screw',ko:'각 나사의 정확한 토크 값을 암기한다',zhCN:'背诵每颗螺丝的确切扭矩值',zhTW:'背誦每顆螺絲的確切扭矩值',ja:'各ネジの正確なトルク値を暗記する'},{en:'Calculate the electrical load of the equipment',ko:'설비의 전기 부하를 계산한다',zhCN:'计算设备的电气负载',zhTW:'計算設備的電氣負載',ja:'設備の電気負荷を計算する'},{en:'Record the serial number of each vision camera',ko:'각 비전 카메라의 일련번호를 기록한다',zhCN:'记录每台视觉相机的序列号',zhTW:'記錄每台視覺相機的序號',ja:'各ビジョンカメラのシリアル番号を記録する'}],
+   choices:[{en:'Check the types of safety stickers and their warnings shown in the image',ko:'이미지에 나온 안전 스티커의 종류와 경고 내용을 확인한다',zhCN:'确认图片中安全标签的种类和警告内容',zhTW:'確認圖片中安全標籤的種類和警告內容',ja:'画像にある安全ステッカーの種類と警告内容を確認する',vi:'Xem các loại nhãn an toàn và nội dung cảnh báo trong hình ảnh'},{en:'Memorize the exact torque value for each screw',ko:'각 나사의 정확한 토크 값을 암기한다',zhCN:'背诵每颗螺丝的确切扭矩值',zhTW:'背誦每顆螺絲的確切扭矩值',ja:'各ネジの正確なトルク値を暗記する'},{en:'Calculate the electrical load of the equipment',ko:'설비의 전기 부하를 계산한다',zhCN:'计算设备的电气负载',zhTW:'計算設備的電氣負載',ja:'設備の電気負荷を計算する'},{en:'Record the serial number of each vision camera',ko:'각 비전 카메라의 일련번호를 기록한다',zhCN:'记录每台视觉相机的序列号',zhTW:'記錄每台視覺相機的序號',ja:'各ビジョンカメラのシリアル番号を記録する'}],
    answer:0},
   {q:{en:'Which section immediately follows \'Safety Sticker\' in Chapter 1 of the training?',ko:'교육 1장에서 \'안전 스티커\' 섹션 바로 다음에 오는 섹션은?',zhCN:'在培训第1章中,紧接在"安全标签"之后的章节是?',zhTW:'在培訓第1章中,緊接在「安全標籤」之後的章節是?',ja:'研修第1章で「安全ステッカー」の直後に来るセクションは?'},
    choices:[{en:'Power Supply & Interlock',ko:'전원 공급 및 인터록',zhCN:'电源供应与联锁',zhTW:'電源供應與聯鎖',ja:'電源供給及びインターロック'},{en:'Equipment Automatic Sequence',ko:'설비 자동 동작 순서',zhCN:'设备自动运行顺序',zhTW:'設備自動運行順序',ja:'設備自動動作シーケンス'},{en:'Layout & Component',ko:'레이아웃 및 구성품',zhCN:'布局与组件',zhTW:'佈局與元件',ja:'レイアウト及び構成品'},{en:'Run Inspection',ko:'검사 실행',zhCN:'运行检测',zhTW:'執行檢測',ja:'検査実行'}],

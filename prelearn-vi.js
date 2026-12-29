@@ -731,7 +731,7 @@ var PRELEARN_VI={
 "Reinstall the vision firmware": "Cài đặt lại firmware của Vision",
 "Restart only the Vision PC": "Chỉ khởi động lại Vision PC",
 "Before clicking the Interlock button to lock the door, what must first be confirmed?": "Trước khi nhấp nút Interlock để khóa cửa, cần xác nhận điều gì trước?",
-"That all doors in the facility are closed": "Tất cả các cửa trong nhà xưởng đã được đóng",
+"That all doors in the facility are closed": "Tất cả Door của thiết bị đã được đóng",
 "That the EMS button is pushed": "Nút EMS đang được nhấn",
 "That the UPS is powered off": "Nguồn UPS đã tắt",
 "That the barcode scanner is disconnected": "Máy quét mã vạch đã được ngắt kết nối",
