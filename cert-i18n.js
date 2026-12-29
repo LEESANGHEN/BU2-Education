@@ -199,7 +199,7 @@ ja:{
     itemsTitle:'詳細修了項目',thModule:'モジュール',thItem:'項目',thDone:'完了',thDate:'確認日',thNote:'備考',
     followUp:'フォローアップ確認',followUpDone:'完了',issueDate:'発行日',
     footer:'BU2技術運営1グループ・教育担当者',
-    examAutoNote:'オンライン筆記評価自動反映'
+    examAutoNote:'オンライン筆記試験自動反映'
   },
   roles:{trainerSign:'教育担当者',partLeadSign:'パート長',groupLeadSign:'グループ長',committeeSign:'審査委員'},
   levels:{
@@ -213,7 +213,7 @@ ja:{
     os3:{module:'光学検査理論',item:'2D/3D光学原理の理解'},
     os4:{module:'光学検査理論',item:'PC、Board、Controller、Cameraの連動原理の理解'},
     os5:{module:'検査概念',item:'Image処理の概念'},
-    os6:{module:'評価',item:'L1筆記評価合格(正答率80%以上)'},
+    os6:{module:'評価',item:'L1筆記試験合格(正答率80%以上)'},
     os7:{module:'SW操作',item:'SWインストール、起動、ログイン'},
     os8:{module:'SW操作',item:'Main UI構成、機能理解、操作方法'},
     os9:{module:'Recipe運用(Job)',item:'製品Recipe(Job)のOpen及びRun実行'},
