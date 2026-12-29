@@ -117,7 +117,8 @@ def conn():
 
 # 이미 만들어진 DB 에 나중에 생긴 칸을 더한다(SQLite 는 ADD COLUMN 만 하면 기존 행은 기본값을 갖는다)
 _ADD_COLUMNS = {
-    "users": [("is_admin", "INTEGER NOT NULL DEFAULT 0")],   # 관리자가 화면에서 지정한 관리자(고정 관리자 3명은 코드의 ADMIN_HASHES)
+    "users": [("is_admin", "INTEGER NOT NULL DEFAULT 0"),
+              ("exam_unlock", "TEXT NOT NULL DEFAULT ''")],          # 관리자가 필기평가를 바로 열어 준 설비(쉼표 구분)   # 관리자가 화면에서 지정한 관리자(고정 관리자 3명은 코드의 ADMIN_HASHES)
     "inquiries": [("title", "TEXT NOT NULL DEFAULT ''"), ("secret", "INTEGER NOT NULL DEFAULT 1"),
                   ("answer", "TEXT"), ("answered_at", "TEXT"), ("answered_by", "TEXT"), ("updated_at", "TEXT")],
 }

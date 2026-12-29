@@ -57,6 +57,8 @@ function examBackToStart(){
   if(EX.equip){EX.mode='gate';renderGate();}else{loadExamInfo();}
 }
 
+function exCourse(id){return (EX.info&&EX.info.courses&&EX.info.courses[id])||null;}
+function examBackToCourse(){location.href='prelearn.html';}
 function examEquipAvailable(id){return !!(EX.info&&EX.info.equipment&&EX.info.equipment[id]);}
 function examSize(id){return (EX.info&&EX.info.equipment&&EX.info.equipment[id])?EX.info.equipment[id].size:0;}
 function examLimitMin(){return Math.round(((EX.info&&EX.info.timeLimitSec)||1800)/60);}
@@ -82,12 +84,29 @@ function renderGate(){
   var root=document.getElementById('exRoot');
   if(!examEquipAvailable(EX.equip)){root.innerHTML='<div class="apf-card pl-gate"><div class="apf-warn">'+esc(pt('examNotReady'))+'</div></div>';return;}
   var me=EDU.user||{};EX.name=me.name||'';EX.org=me.org||'';
+  var cs=exCourse(EX.equip);
+  if(cs&&!cs.examOpen){
+    root.innerHTML='<div class="apf-card pl-gate"><button class="e-link pl-back" onclick="examBackToCourse()">← '+esc(pt('goCourseBtn'))+'</button>'
+      +'<h1>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examGateTitle'))+'</h1>'
+      +'<div class="ex-lock" id="ex_lock"><b>'+esc(pt('examLocked'))+'</b><span>'+esc(pt('lockedMsg'))+'</span><span>'+esc(fmtEx(pt('lockedProgress'),cs.submitted,cs.sections))+'</span></div>'
+      +'<a class="apf-submit" style="display:block;text-align:center;text-decoration:none" href="prelearn.html?eq='+encodeURIComponent(EX.equip)+'">'+esc(pt('goPrelearnBtn'))+'</a></div>';
+    return;
+  }
+  if(cs&&cs.todayLeft===0){
+    root.innerHTML='<div class="apf-card pl-gate"><button class="e-link pl-back" onclick="examBackToCourse()">← '+esc(pt('goCourseBtn'))+'</button>'
+      +'<h1>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examGateTitle'))+'</h1>'
+      +'<div class="ex-lock" id="ex_limit"><b>'+esc(fmtEx(pt('dailyLimitMsg'),EX.info.dailyLimit))+'</b></div>'
+      +'<button class="apf-submit" onclick="examBackToCourse()">'+esc(pt('goCourseBtn'))+'</button></div>';
+    return;
+  }
   var intro=pt('examGateIntro').split('{n}').join(examSize(EX.equip)).split('{m}').join(examLimitMin());
   root.innerHTML='<div class="apf-card pl-gate">'
-    +(EX.info&&Object.keys(EX.info.equipment||{}).length>1?'<button class="e-link pl-back" onclick="renderPick()">← '+esc(pt('changeEquip'))+'</button>':'')
+    +'<button class="e-link pl-back" onclick="examBackToCourse()">← '+esc(pt('goCourseBtn'))+'</button>'
     +'<h1>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examGateTitle'))+'</h1>'
     +'<p class="pl-lead">'+esc(intro)+'</p>'
     +'<ul class="ex-rules"><li>'+esc(fmtEx(pt('exRuleN'),examSize(EX.equip)))+'</li><li>'+esc(fmtEx(pt('exRuleT'),examLimitMin()))+'</li><li>'+esc(pt('exRulePass'))+'</li></ul>'
+    +(cs&&cs.todayLeft!=null?'<p class="ex-left" id="ex_left">'+esc(fmtEx(pt('todayLeft'),cs.todayLeft))+'</p>':'')
+    +(cs&&cs.openedByAdmin&&!cs.prelearnDone?'<p class="ex-left">'+esc(pt('openedByAdmin'))+'</p>':'')
     +'<div class="apf-row2">'
       +'<div class="apf-field"><label>'+esc(pt('name'))+'</label><input type="text" id="ex_name" value="'+esc(EX.name||'')+'" readonly></div>'
       +'<div class="apf-field"><label>'+esc(pt('orgType'))+'</label><input type="text" id="ex_orgtype" value="'+esc(EX.orgType||'')+'" list="exOrgTypeDatalist"><datalist id="exOrgTypeDatalist">'+ORG_TYPES.map(function(o){return '<option value="'+esc(tOrgType(o.id))+'">';}).join('')+'</datalist></div>'
@@ -111,10 +130,14 @@ function startExam(){
   var btn=document.getElementById('ex_start_btn');
   if(btn){btn.disabled=true;btn.textContent=pt('examSubmitting');}
   eduApi('/api/exam/start',{equipment:EX.equip,orgType:EX.orgType,contact:EX.contact})
-    .catch(function(e){if(e.code==='no_questions'){renderMessage('examNotReady');return null;}throw e;})
+    .catch(function(e){
+      if(e.code==='no_questions'){renderMessage('examNotReady');return null;}
+      if(e.code==='prelearn_required'||e.code==='daily_limit'){loadExamInfo();return null;}
+      throw e;})
     .then(function(data){
       if(!data)return;
       if(typeof plViPatch==='function')plViPatch(data.questions);
+      var cs=exCourse(EX.equip);if(cs&&cs.todayLeft!=null)cs.todayLeft=Math.max(0,cs.todayLeft-1);
       EX.session={examId:data.examId,questions:data.questions||[],deadline:Date.now()+(data.timeLimitSec||1800)*1000,startedAtLocal:Date.now()};
       EX.picks={};
       EX.mode='exam';
@@ -265,12 +288,15 @@ function renderResult(res){
     +'<div class="pl-done-hd">'+ring+'<div><h1>'+esc(pt('examResultTitle'))+'</h1>'
       +'<p>'+esc(res.name)+' ('+esc(res.org)+'), '+esc(equipmentName(res.equip,langKey()))+'</p>'
       +'<p class="ex-score">'+res.correct+'/'+res.total+' ('+res.pct+'%)</p>'
-      +'<p class="pl-done-st '+(res.passed?'ok':'bad')+'">'+esc(res.passed?pt('examPassMsg'):pt('examFailMsg'))+'</p>'
+      +'<p class="pl-done-st '+(res.passed?'ok':'bad')+'">'+esc(res.passed?pt('examPassMsg')+' '+pt('coursePassed'):pt('examFailMsg'))+'</p>'
       +'<p class="pl-sub">'+esc(pt('examDuration'))+': '+mins+esc(pt('examMinUnit'))+' '+secs+'s</p></div></div>'
     +(secRows?'<div class="pl-tbl-wrap" style="margin-top:16px"><table class="pl-tbl"><thead><tr><th>'+esc(pt('examSectionResult'))+'</th><th></th><th class="c">'+esc(pt('colScore'))+'</th></tr></thead><tbody>'+secRows+'</tbody></table></div>':'')
     +'<p class="pl-sub ex-note">'+esc(pt('examAnswersHidden'))+' '+esc(pt('examThanks'))+'</p>'
-    +'<div class="pl-done-ft">'+(res.passed?'<a class="e-btn" href="index.html">'+esc(pt('homeBtn'))+'</a>'
-      :'<a class="e-btn" href="prelearn.html?eq='+encodeURIComponent(res.equip)+'">'+esc(pt('backPrelearn'))+'</a><button class="e-btn pri" onclick="examBackToStart()">'+esc(pt('examRetake'))+'</button>')+'</div>'
+    +'<div class="pl-done-ft">'+(res.passed?'<a class="e-btn pri" href="prelearn.html">'+esc(pt('goCourseBtn'))+'</a>'
+      :(function(){var cs=exCourse(res.equip),left=cs?cs.todayLeft:null;
+        return (left===0?'<p class="ex-left" style="flex-basis:100%">'+esc(fmtEx(pt('dailyLimitMsg'),EX.info.dailyLimit))+'</p>':'')
+          +'<a class="e-btn" href="prelearn.html?eq='+encodeURIComponent(res.equip)+'">'+esc(pt('backPrelearn'))+'</a>'
+          +(left===0?'':'<button class="e-btn pri" onclick="examBackToStart()">'+esc(pt('examRetake'))+(left!=null?' ('+esc(fmtEx(pt('todayLeft'),left))+')':'')+'</button>');})())+'</div>'
   +'</div>';
 }
 
@@ -281,8 +307,9 @@ function loadExamInfo(){
   eduApi('/api/exam/info')
     .then(function(data){
       EX.info=data;
-      if(eq&&equipmentById(eq)){EX.equip=eq;renderGate();}
-      else renderPick();
+      if(eq&&equipmentById(eq))EX.equip=eq;
+      if(EX.equip)renderGate();
+      else location.replace('prelearn.html'); // 필기평가는 과정 안의 단계라 설비 없이 오면 내 과정에서 고른다
     })
     .catch(function(){
       document.getElementById('exRoot').innerHTML='<div class="apf-warn">'+esc(pt('loadFail'))+'</div>';

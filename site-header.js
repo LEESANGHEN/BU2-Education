@@ -4,12 +4,12 @@
    오른쪽 영역(#shRight)은 비워 두고, edu-auth.js 가 언어·로그인·관리자 버튼을 채운다.
 ═══════════════════════════════════════════ */
 var SH_I18N={
-  ko:{brand:'BU2 교육센터',intro:'교육 소개',apply:'교육 신청',prelearn:'사전학습',exam:'필기평가',materials:'교육 자료',contact:'문의',help:'도움이 필요하세요?',helpP:'자주 묻는 질문을 보거나 교육 담당자에게 문의하세요.',helpBtn:'문의하기',dept:'BU2 기술운영1그룹 교육 담당',faq:'자주 묻는 질문'},
-  en:{brand:'BU2 Training Center',intro:'About',apply:'Apply',prelearn:'Pre-Learning',exam:'Written Exam',materials:'Materials',contact:'Contact',help:'Need help?',helpP:'Check the FAQ or send a question to the training coordinator.',helpBtn:'Contact us',dept:'BU2 Technical Operations Group 1, Training',faq:'FAQ'},
-  'zh-CN':{brand:'BU2 培训中心',intro:'培训介绍',apply:'培训申请',prelearn:'预学习',exam:'笔试评估',materials:'培训资料',contact:'咨询',help:'需要帮助吗？',helpP:'查看常见问题，或向培训负责人咨询。',helpBtn:'咨询',dept:'BU2 技术运营1组 培训负责',faq:'常见问题'},
-  'zh-TW':{brand:'BU2 培訓中心',intro:'培訓介紹',apply:'培訓申請',prelearn:'事前學習',exam:'筆試評估',materials:'教育資料',contact:'諮詢',help:'需要協助嗎？',helpP:'查看常見問題，或向教育負責人諮詢。',helpBtn:'諮詢',dept:'BU2 技術營運1組 教育負責',faq:'常見問題'},
-  ja:{brand:'BU2 教育センター',intro:'教育紹介',apply:'教育申込',prelearn:'事前学習',exam:'筆記試験',materials:'教育資料',contact:'お問い合わせ',help:'お困りですか？',helpP:'よくある質問を見るか、教育担当者にお問い合わせください。',helpBtn:'お問い合わせ',dept:'BU2 技術運営1グループ 教育担当',faq:'よくある質問'},
-  vi:{brand:'Trung tâm đào tạo BU2',intro:'Giới thiệu',apply:'Đăng ký',prelearn:'Học trước',exam:'Thi viết',materials:'Tài liệu',contact:'Liên hệ',help:'Cần hỗ trợ?',helpP:'Xem câu hỏi thường gặp hoặc gửi câu hỏi cho người phụ trách đào tạo.',helpBtn:'Liên hệ',dept:'BU2 Technical Operations Group 1, Đào tạo',faq:'Câu hỏi thường gặp'}
+  ko:{course:'내 과정',brand:'BU2 교육센터',intro:'교육 소개',apply:'교육 신청',prelearn:'사전학습',exam:'필기평가',materials:'교육 자료',contact:'문의',help:'도움이 필요하세요?',helpP:'자주 묻는 질문을 보거나 교육 담당자에게 문의하세요.',helpBtn:'문의하기',dept:'BU2 기술운영1그룹 교육 담당',faq:'자주 묻는 질문'},
+  en:{course:'My Courses',brand:'BU2 Training Center',intro:'About',apply:'Apply',prelearn:'Pre-Learning',exam:'Written Exam',materials:'Materials',contact:'Contact',help:'Need help?',helpP:'Check the FAQ or send a question to the training coordinator.',helpBtn:'Contact us',dept:'BU2 Technical Operations Group 1, Training',faq:'FAQ'},
+  'zh-CN':{course:'我的课程',brand:'BU2 培训中心',intro:'培训介绍',apply:'培训申请',prelearn:'预学习',exam:'笔试评估',materials:'培训资料',contact:'咨询',help:'需要帮助吗？',helpP:'查看常见问题，或向培训负责人咨询。',helpBtn:'咨询',dept:'BU2 技术运营1组 培训负责',faq:'常见问题'},
+  'zh-TW':{course:'我的課程',brand:'BU2 培訓中心',intro:'培訓介紹',apply:'培訓申請',prelearn:'事前學習',exam:'筆試評估',materials:'教育資料',contact:'諮詢',help:'需要協助嗎？',helpP:'查看常見問題，或向教育負責人諮詢。',helpBtn:'諮詢',dept:'BU2 技術營運1組 教育負責',faq:'常見問題'},
+  ja:{course:'マイコース',brand:'BU2 教育センター',intro:'教育紹介',apply:'教育申込',prelearn:'事前学習',exam:'筆記試験',materials:'教育資料',contact:'お問い合わせ',help:'お困りですか？',helpP:'よくある質問を見るか、教育担当者にお問い合わせください。',helpBtn:'お問い合わせ',dept:'BU2 技術運営1グループ 教育担当',faq:'よくある質問'},
+  vi:{course:'Khóa học của tôi',brand:'Trung tâm đào tạo BU2',intro:'Giới thiệu',apply:'Đăng ký',prelearn:'Học trước',exam:'Thi viết',materials:'Tài liệu',contact:'Liên hệ',help:'Cần hỗ trợ?',helpP:'Xem câu hỏi thường gặp hoặc gửi câu hỏi cho người phụ trách đào tạo.',helpBtn:'Liên hệ',dept:'BU2 Technical Operations Group 1, Đào tạo',faq:'Câu hỏi thường gặp'}
 };
 function shT(k){var l=(typeof getLang==='function')?getLang():'ko';return ((SH_I18N[l]||SH_I18N.ko)[k])||SH_I18N.ko[k]||k;}
 function shFile(){var f=location.pathname.split('/').pop();return f||'index.html';}
@@ -18,8 +18,8 @@ function renderSiteHeader(){
   /* 교육 신청은 없앴다(회원가입·승인으로 대체). lock 메뉴는 로그인해야 보인다(body.e-in) */
   var items=[
     {k:'intro',href:'about.html',on:f==='about.html'},
-    {k:'prelearn',href:'prelearn.html',on:f==='prelearn.html',lock:true},
-    {k:'exam',href:'exam.html',on:f==='exam.html',lock:true},
+    /* 사전학습과 필기평가는 한 과정의 단계라 「내 과정」 하나로 묶었다(Coursera·사내 LMS 의 과정 = 단원 + 마지막 시험) */
+    {k:'course',href:'prelearn.html',on:f==='prelearn.html'||f==='exam.html',lock:true},
     {k:'materials',href:'materials.html',on:f==='materials.html'||f==='viewer.html',lock:true},
     {k:'contact',href:'help.html',on:f==='help.html'}
   ];

@@ -104,7 +104,7 @@ function plToast(msg){
 /* 언어는 사이트 머리글에서 바꾼다 → 지금 화면을 그 언어로 다시 그린다 */
 (function(){var prev=window.onSiteLang;window.onSiteLang=function(l){if(prev)prev(l);if(PL.mode)renderCurrentMode();};})();
 function renderCurrentMode(){
-  document.title=pt('gateTitle')+' · BU2';
+  document.title=pt('courseTitle')+' · BU2';
   if(PL.mode==='pick')renderPick();
   else if(PL.mode==='gate')renderGate();
   else if(PL.mode==='load')return;
@@ -127,7 +127,38 @@ function equipState(eq){
     pct:secs.length?Math.round(passed/secs.length*100):0,next:last||next};
 }
 
-/* ── 설비 선택(+ 이어서 학습 카드) ── */
+/* ── 과정 상태(서버): 필기평가가 열렸는지·남은 응시·이수일·열람 기간 ── */
+var CS=null;
+function loadCourseStatus(cb){eduApi('/api/course/status').then(function(d){CS=d;},function(){}).then(function(){if(cb)cb();});}
+function csOf(eq){return (CS&&CS.courses&&CS.courses[eq])||null;}
+/* 이 화면에서 마지막 퀴즈를 내면 서버 상태를 다시 받기 전에도 바로 열린 것으로 보인다(서버도 같은 규칙) */
+function examOpen(eq){var c=csOf(eq);return !!(c&&c.examOpen)||equipState(eq).done;}
+function daysLeftHtml(){
+  if(!CS||!CS.accessUntil)return '';
+  var t=new Date();t.setHours(0,0,0,0);var u=new Date(CS.accessUntil+'T00:00:00');
+  var d=Math.round((u-t)/864e5);if(isNaN(d)||d<0)return '';
+  return '<p class="pl-days'+(d<=7?' soon':'')+'">'+esc(d===0?pt('lastDay'):fmt(pt('daysLeft'),d))+'</p>';
+}
+function examHref(eq){return 'exam.html?eq='+encodeURIComponent(eq);}
+/* 설비 카드의 세 단계: 사전학습 → 필기평가 → 이수 (Coursera 과정 카드처럼 지금 단계와 다음 할 일 하나) */
+function courseSteps(eq){
+  var s=equipState(eq),c=csOf(eq),open=examOpen(eq),done=c&&c.completedAt;
+  var pre='<li class="'+(s.done?'ok':s.started?'cur':'')+'"><i></i><b>'+esc(pt('stepPre'))+'</b><span>'+esc(fmt(pt('secOf'),s.submitted,s.total))+'</span></li>';
+  var exTx=done?fmt(pt('examBest'),c.best):(open?(c&&c.best!=null?fmt(pt('examBest'),c.best):pt('examReady')):pt('examLocked'));
+  var ex='<li class="'+(done?'ok':open?'cur':'lock')+'"><i></i><b>'+esc(pt('stepExam'))+'</b><span>'+esc(exTx)+'</span></li>';
+  var fin='<li class="'+(done?'ok':'')+'"><i></i><b>'+esc(pt('stepDone'))+'</b><span>'+esc(done?fmt(pt('doneOn'),String(c.completedAt).slice(0,10)):pt('notYet'))+'</span></li>';
+  return '<ol class="pl-steps">'+pre+ex+fin+'</ol>';
+}
+function courseCta(eq){
+  var s=equipState(eq),c=csOf(eq),open=examOpen(eq),done=c&&c.completedAt;
+  if(done)return '<button class="e-btn" onclick="enterEquip(\''+eq+'\')">'+esc(pt(s.done?'reviewResultBtn':s.started?'resumeBtn':'startNewBtn'))+'</button>'; // 사전학습을 건너뛰고 합격했으면 볼 결과가 없다
+  if(s.done&&open)return '<a class="e-btn pri" href="'+examHref(eq)+'">'+esc(pt('nextExamBtn'))+' →</a><button class="e-btn" onclick="enterEquip(\''+eq+'\')">'+esc(pt('reviewResultBtn'))+'</button>';
+  var main=s.started?'<button class="e-btn pri" onclick="enterEquip(\''+eq+'\')">'+esc(pt('resumeBtn'))+' →</button>'
+    :'<button class="e-btn pri" onclick="pickEquipment(\''+eq+'\')">'+esc(pt('startNewBtn'))+' →</button>';
+  return main+(open?'<a class="e-btn" href="'+examHref(eq)+'">'+esc(pt('nextExamBtn'))+'</a>':'');
+}
+
+/* ── 내 과정(설비 선택 + 이어서 학습 카드) ── */
 function renderPick(){
   PL.mode='pick';
   var root=document.getElementById('plRoot');
@@ -146,21 +177,17 @@ function renderPick(){
       +'<button class="e-btn pri lg" onclick="enterEquip(\''+r.e.id+'\')">'+esc(pt('resumeBtn'))+'</button></section>';
   }
   root.innerHTML='<div class="pl-home">'
-    +'<h1>'+esc(pt('gateTitle'))+'</h1><p class="pl-lead">'+esc(pt('pickSub'))+'</p>'
+    +'<h1>'+esc(pt('courseTitle'))+'</h1><p class="pl-lead">'+esc(pt('courseSub'))+'</p>'+daysLeftHtml()
     +hero
     +'<div class="pl-eq-grid">'
     +list.map(function(e){
       var has=COURSE_DATA[e.id]&&COURSE_DATA[e.id].chapters;
       if(!has)return '<div class="pl-eq disabled"><b>'+esc(equipmentName(e.id,langKey()))+'</b><span class="pl-sub">Coming soon</span></div>';
-      var s=equipState(e.id);
-      var st=s.done?pt('stDone'):s.started?fmt(pt('passedOf'),s.passed,s.total):fmt(pt('stTodo'),s.total);
-      var btn=s.done?pt('reviewResultBtn'):s.started?pt('resumeBtn'):pt('startNewBtn');
-      return '<button class="pl-eq" onclick="pickEquipment(\''+e.id+'\')"><b>'+esc(equipmentName(e.id,langKey()))+'</b>'
-        +'<span class="pl-sub">'+esc(st)+'</span>'+(s.started?'<span class="pl-bar sm"><i style="width:'+s.pct+'%"></i></span>':'')
-        +'<span class="pl-eq-go">'+esc(btn)+' →</span></button>';
+      return '<article class="pl-eq pl-course" data-eq="'+e.id+'"><b>'+esc(equipmentName(e.id,langKey()))+'</b>'
+        +courseSteps(e.id)+'<div class="pl-course-ft">'+courseCta(e.id)+'</div></article>';
     }).join('')
     +'</div></div>';
-  document.title=pt('gateTitle')+' · BU2';
+  document.title=pt('courseTitle')+' · BU2';
 }
 function pickEquipment(id){
   if(equipState(id).started){enterEquip(id);return;}
@@ -361,10 +388,20 @@ function shell(mainHtml){
       +'<div class="pl-side-hd">'+ringSvg(pct,56)+'<div><b>'+esc(equipmentName(PL.equip,langKey()))+'</b><span class="pl-sub">'+esc(fmt(pt('passedOf'),passedCount(),totalSections()))+'</span></div>'
       +'<button class="pl-side-x" onclick="plSheet(false)" aria-label="'+esc(pt('closeBtn'))+'">✕</button></div>'
       +'<div class="pl-toc">'+renderToc()+'</div>'
-      +'<button class="e-link pl-side-ft" onclick="renderPick()">← '+esc(pt('changeEquip'))+'</button>'
+      +tocExam()
+      +'<button class="e-link pl-side-ft" onclick="backToCourses()">← '+esc(pt('goCourseBtn'))+'</button>'
     +'</aside><div class="pl-sheet-bg" onclick="plSheet(false)"></div>'
     +'<main class="pl-main">'+mainHtml+'</main></div>';
 }
+/* 목차 마지막 단계: 필기평가. 사전학습을 다 내기 전에는 잠겨 있고 남은 섹션 수를 보여 준다 */
+function tocExam(){
+  var s=equipState(PL.equip),c=csOf(PL.equip),open=examOpen(PL.equip),done=c&&c.completedAt;
+  var sub=done?fmt(pt('doneOn'),String(c.completedAt).slice(0,10)):open?pt('examReady'):fmt(pt('lockedProgress'),s.submitted,s.total);
+  var ic=done?'<span class="pl-ic ok">✓</span>':open?'<span class="pl-ic cur"></span>':'<span class="pl-ic lock" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 7V5.5a2.5 2.5 0 015 0V7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>';
+  var inner=ic+'<span class="pl-sec-t"><b>'+esc(pt('stepExam'))+'</b><span class="pl-sub">'+esc(sub)+'</span></span>';
+  return open?'<a class="pl-toc-exam" href="'+examHref(PL.equip)+'">'+inner+'</a>':'<div class="pl-toc-exam lock" title="'+esc(pt('examLocked'))+'">'+inner+'</div>';
+}
+function backToCourses(){PL.mode='pick';loadCourseStatus(renderPick);}
 function plSheet(on){document.body.classList.toggle('pl-sheet-on',!!on);}
 function renderViewer(){
   var root=document.getElementById('plRoot');
@@ -570,7 +607,7 @@ function renderDone(){
     +'<p class="pl-done-st '+(allPassed?'ok':'bad')+'">'+esc(allPassed?pt('allPassedMsg'):pt('notAllPassedMsg'))+' ('+stats.correct+'/'+stats.total+', '+stats.pct+'%)</p></div></div>'
     +next
     +'<div class="pl-tbl-wrap"><table class="pl-tbl"><thead><tr><th>'+esc(pt('colSection'))+'</th><th>'+esc(pt('colTitle'))+'</th><th>'+esc(pt('colScore'))+'</th><th>'+esc(pt('colAttempts'))+'</th><th>'+esc(pt('colResult'))+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
-    +'<div class="pl-done-ft"><button class="e-btn" onclick="renderPick()">'+esc(pt('endLearningBtn'))+'</button></div>'
+    +'<div class="pl-done-ft"><button class="e-btn" onclick="backToCourses()">'+esc(pt('goCourseBtn'))+'</button></div>'
   +'</div>';
 }
 
@@ -584,7 +621,9 @@ document.addEventListener('DOMContentLoaded',function(){
   document.getElementById('plRoot').innerHTML='<div class="pl-loading"><img src="Images/spinner.svg" width="40" height="40" alt=""></div>';
   // 로그인 상태(이름·소속)를 받은 뒤에 시작한다. 로그인 안 했으면 nginx 가 이 화면 전에 로그인으로 보낸다.
   EDU.onReady(function(){
-    if(allowed.length===1){enterEquip(allowed[0]);return;}
-    fetchLearner({},function(found){PL.record=found;renderPick();});
+    loadCourseStatus(function(){
+      if(allowed.length===1){enterEquip(allowed[0]);return;}
+      fetchLearner({},function(found){PL.record=found;renderPick();});
+    });
   });
 });

@@ -17,6 +17,11 @@ def learner(c, email="agent@vn.example", name="Nguyen", org="Agent VN"):
     assert J(c, "/api/auth/login", {"email": email, "password": PW}).status_code == 200
     return admin
 
+def finish_prelearn(c, eq="smtv", passed=True):
+    """사전학습 모든 섹션 퀴즈를 낸 기록(통과 여부는 passed)"""
+    prog = {code: {"viewed": True, "quizScore": 2 if passed else 0, "quizTotal": 2, "attempts": 1} for code in learn.COURSE_SECTIONS[eq]}
+    assert J(c, "/api/prelearn", {"record": {"courses": {eq: {"startedAt": "t0", "progress": prog}}}}).status_code == 200
+
 def test_learning_needs_login(client):
     assert client.get("/api/prelearn").status_code == 401
     assert J(client, "/api/exam/start", {"equipment": "smtv"}).status_code == 401
@@ -47,6 +52,7 @@ def test_exam_flow_grades_on_server(client):
     assert J(admin, "/api/admin/learning/exam-bank", {"value": BANK}).json()["ok"]
     info = client.get("/api/exam/info").json()
     assert info["equipment"]["smtv"] == {"count": 24, "size": 20} and info["timeLimitSec"] == 1800
+    finish_prelearn(client)
     st = J(client, "/api/exam/start", {"equipment": "smtv"}).json()
     qs = st["questions"]
     assert len(qs) == 20 and all("answer" not in q for q in qs)
@@ -64,6 +70,7 @@ def test_exam_flow_grades_on_server(client):
 def test_exam_time_limit_and_owner(client, monkeypatch):
     admin = learner(client)
     J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    finish_prelearn(client)
     st = J(client, "/api/exam/start", {"equipment": "smtv"}).json()
     other = TestClient(main.app); learner(other, "b@vn.example", "Tran", "B")
     assert J(other, "/api/exam/submit", {"examId": st["examId"], "answers": []}).status_code == 404  # 남의 응시
@@ -118,3 +125,104 @@ def test_prelearn_retake_limit(client):
     f = lambda att, rv=False: {"quizScore": 0, "quizTotal": 2, "attempts": att, "rv": rv}
     save(f(1)); save(f(1, True)); save(f(2)); save(f(2, True)); save(f(3))
     assert save(f(3, True))["rv"] is False and save(f(4))["attempts"] == 3          # 3회 다 쓰면 끝
+
+
+# ── 과정: 사전학습 → 필기평가 → 이수 ──
+def test_exam_opens_after_prelearn_even_if_not_all_passed(client):
+    admin = learner(client)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    st = client.get("/api/course/status").json()["courses"]["smtv"]
+    assert st["examOpen"] is False and st["sections"] == len(learn.COURSE_SECTIONS["smtv"]) and st["todayLeft"] == 3
+    r = J(client, "/api/exam/start", {"equipment": "smtv"})
+    assert r.status_code == 403 and r.json()["detail"] == "prelearn_required"
+    # 섹션 하나만 남겨 두면 아직 잠김
+    codes = learn.COURSE_SECTIONS["smtv"]
+    J(client, "/api/prelearn", {"record": {"courses": {"smtv": {"progress": {c: {"quizScore": 0, "quizTotal": 2, "attempts": 1} for c in codes[:-1]}}}}})
+    assert client.get("/api/course/status").json()["courses"]["smtv"]["examOpen"] is False
+    finish_prelearn(client, passed=False)  # 퀴즈를 못 넘었어도 다 냈으면 열린다(쉬운 규칙)
+    st = client.get("/api/course/status").json()["courses"]["smtv"]
+    assert st["examOpen"] and st["prelearnDone"] and st["passed"] == 0
+    assert J(client, "/api/exam/start", {"equipment": "smtv"}).status_code == 200
+    # 다른 설비는 따로 잠김
+    assert client.get("/api/course/status").json()["courses"]["nbga"]["examOpen"] is False
+
+def test_exam_daily_limit_and_completion(client, monkeypatch):
+    import json as _j
+    from app import db
+    admin = learner(client)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    finish_prelearn(client)
+    ids = [J(client, "/api/exam/start", {"equipment": "smtv"}).json()["examId"] for _ in range(3)]
+    r = J(client, "/api/exam/start", {"equipment": "smtv"})
+    assert r.status_code == 429 and r.json()["detail"] == "daily_limit"
+    assert client.get("/api/course/status").json()["courses"]["smtv"]["todayLeft"] == 0
+    # 합격하면 이수일이 생긴다
+    right = [it["a"] for it in _j.loads(db.q1("SELECT items FROM exam_sessions WHERE id=?", (ids[0],))["items"])]
+    assert J(client, "/api/exam/submit", {"examId": ids[0], "answers": right}).json()["passed"]
+    st = client.get("/api/course/status").json()["courses"]["smtv"]
+    assert st["completedAt"] and st["best"] == 100 and st["examTries"] == 1
+    # 다음 날(한국 시간)에는 다시 3회
+    t0 = time.time()
+    monkeypatch.setattr(learn, "_kst_day_start", lambda: t0 + 1)
+    assert client.get("/api/course/status").json()["courses"]["smtv"]["todayLeft"] == 3
+
+def test_staff_has_no_lock_or_limit(client):
+    admin = TestClient(main.app); staff(admin)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    kim = TestClient(main.app); staff(kim, "kim@intekplus.com")
+    st = kim.get("/api/course/status").json()["courses"]["smtv"]
+    assert st["examOpen"] and st["todayLeft"] is None
+    for _ in range(4):
+        assert J(kim, "/api/exam/start", {"equipment": "smtv"}).status_code == 200
+
+def test_admin_can_open_exam_and_sees_course_status(client):
+    admin = learner(client)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    uid = [x for x in admin.get("/api/admin/users").json()["items"] if x["email"] == "agent@vn.example"][0]["id"]
+    assert J(client, f"/api/admin/users/{uid}/exam-unlock", {"equipment": "smtv", "open": True}).status_code == 403
+    assert J(admin, f"/api/admin/users/{uid}/exam-unlock", {"equipment": "xx", "open": True}).status_code == 400
+    assert J(admin, f"/api/admin/users/{uid}/exam-unlock", {"equipment": "smtv", "open": True}).json()["ok"]
+    st = client.get("/api/course/status").json()["courses"]["smtv"]
+    assert st["examOpen"] and st["openedByAdmin"] and not st["prelearnDone"]
+    assert J(client, "/api/exam/start", {"equipment": "smtv"}).status_code == 200
+    people = admin.get("/api/admin/learning").json()["people"]
+    me = [p for p in people if p["email"] == "agent@vn.example"][0]
+    assert me["courses"]["smtv"]["openedByAdmin"] and me["accessUntil"]
+    J(admin, f"/api/admin/users/{uid}/exam-unlock", {"equipment": "smtv", "open": False})
+    assert J(client, "/api/exam/start", {"equipment": "smtv"}).json()["detail"] == "prelearn_required"
+    acts = [a["action"] for a in admin.get("/api/admin/audit").json()["items"]]
+    assert "exam_unlock" in acts and "exam_relock" in acts
+
+def test_course_sections_match_prelearn_data():
+    """서버의 섹션 목록이 화면 데이터(prelearn-data-*.js)와 같아야 한다. 어긋나면 node deploy/gen_course_sections.js 를 다시 돌린다"""
+    import json as _j, os, re, shutil, subprocess
+    node = shutil.which("node")
+    if not node:
+        import pytest; pytest.skip("node 없음")
+    root = os.path.join(os.path.dirname(__file__), "..", "..")
+    out = subprocess.run([node, os.path.join(root, "deploy", "gen_course_sections.js")], capture_output=True, text=True, check=True).stdout
+    assert _j.loads(out) == learn.COURSE_SECTIONS
+
+def test_completed_date_is_korean_date():
+    assert learn._kst_date("2026-12-28T15:30:00.000Z") == "2026-12-29"  # 한국 시간 29일 0시 30분
+    assert learn._kst_date("2026-12-29T14:59:59.000Z") == "2026-12-29"
+
+def test_expired_attempt_still_counts_today(client, monkeypatch):
+    admin = learner(client)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    finish_prelearn(client)
+    t0, day0 = time.time(), learn._kst_day_start()
+    monkeypatch.setattr(learn, "_kst_day_start", lambda: day0)
+    eid = J(client, "/api/exam/start", {"equipment": "smtv"}).json()["examId"]
+    monkeypatch.setattr(learn.time, "time", lambda: t0 + 1800 + 61)
+    assert J(client, "/api/exam/submit", {"examId": eid, "answers": []}).status_code == 410
+    assert client.get("/api/course/status").json()["courses"]["smtv"]["todayLeft"] == 2
+
+def test_daily_limit_holds_under_parallel_starts(client):
+    from concurrent.futures import ThreadPoolExecutor
+    admin = learner(client)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    finish_prelearn(client)
+    with ThreadPoolExecutor(8) as ex:
+        codes = list(ex.map(lambda _: J(client, "/api/exam/start", {"equipment": "smtv"}).status_code, range(8)))
+    assert codes.count(200) == 3 and codes.count(429) == 5, codes

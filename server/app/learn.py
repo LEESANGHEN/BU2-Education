@@ -4,7 +4,7 @@
 같은 점: 진도 병합 규칙(이미 제출한 섹션 결과는 안 바뀜), 섹션별로 고르게 20문항 무작위 출제, 보기 순서 섞기,
         채점·합격 판정·제한 시간 확인은 서버가 하고 정답은 학습자에게 내려가지 않는다.
 """
-import json, random, re, secrets, time
+import datetime as dt, json, os, random, re, secrets, time
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Request
@@ -17,6 +17,8 @@ PASS_RATIO = 0.8
 EXAM_SIZE = 20
 EXAM_TIME_LIMIT_SEC = 30 * 60
 EXAM_GRACE_SEC = 60
+EXAM_DAILY_LIMIT = 3          # 외부 교육생의 설비별 하루(한국 시간) 필기평가 응시 횟수. 직원은 제한 없음
+COURSE_SECTIONS = json.load(open(os.path.join(os.path.dirname(__file__), "course_sections.json"), encoding="utf-8"))
 EQUIP_RE = re.compile(r"^[a-z0-9_-]{1,20}$")
 CODE_RE = re.compile(r"^[0-9A-Za-z._-]{1,20}$")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")
@@ -171,6 +173,57 @@ def prelearn_save(body: PrelearnIn, u=Depends(_need_user)):
     return {"ok": True, "id": saved["id"], "record": _with_account(saved, u)}
 
 
+# ── 과정(사전학습 → 필기평가 → 이수) 상태 ──
+def _kst_day_start() -> float:
+    """오늘 한국 시간 0시의 epoch 초"""
+    now = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)
+    return (now.replace(hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(hours=9)).timestamp()
+
+def _kst_date(iso) -> Optional[str]:
+    """저장된 UTC 시각 → 한국 날짜(YYYY-MM-DD). 새벽에 합격해도 이수일이 하루 앞서지 않게"""
+    try:
+        return (dt.datetime.fromisoformat(str(iso)[:19]) + dt.timedelta(hours=9)).date().isoformat()
+    except ValueError:
+        return str(iso)[:10] or None
+
+def _unlocked_set(u) -> set:
+    return {x for x in (u["exam_unlock"] or "").split(",") if x}
+
+def course_status(u, rec=None, results=None) -> dict:
+    """설비별 진행: 사전학습 제출·통과 섹션, 필기평가가 열렸는지, 오늘 남은 응시, 최고 점수, 이수일.
+    필기평가는 사전학습 모든 섹션의 퀴즈를 낸 뒤 열린다(통과 여부와 무관). 직원과 관리자가 열어 준 설비는 바로 열린다."""
+    if rec is None:
+        r = db.q1("SELECT rec FROM prelearn WHERE user_id=?", (u["id"],))
+        rec = json.loads(r["rec"]) if r else {}
+    if results is None:
+        results = [json.loads(r["doc"]) for r in db.q("SELECT doc FROM exam_results WHERE user_id=? ORDER BY submitted_at", (u["id"],))]
+    day0 = _kst_day_start()
+    started_today = {}
+    for r in db.q("SELECT equip, COUNT(*) n FROM exam_sessions WHERE user_id=? AND started_at>=? GROUP BY equip", (u["id"], day0)):
+        started_today[r["equip"]] = r["n"]
+    staff, opened = u["kind"] == "internal", _unlocked_set(u)
+    out = {}
+    for eq, codes in COURSE_SECTIONS.items():
+        prog = ((rec.get("courses") or {}).get(eq) or {}).get("progress") or {}
+        sub = sum(1 for c in codes if c in prog)
+        passed = sum(1 for c in codes if (prog.get(c) or {}).get("passed"))
+        mine = [x for x in results if x.get("equipment") == eq]
+        first_pass = next((x for x in mine if x.get("passed")), None)
+        used = started_today.get(eq, 0)
+        out[eq] = {"sections": len(codes), "submitted": sub, "passed": passed,
+                   "prelearnDone": sub == len(codes), "started": bool(prog),
+                   "examOpen": staff or eq in opened or sub == len(codes), "openedByAdmin": eq in opened,
+                   "examTries": len(mine), "best": max((x.get("pct", 0) for x in mine), default=None),
+                   "todayLeft": None if staff else max(0, EXAM_DAILY_LIMIT - used),
+                   "completedAt": _kst_date(first_pass.get("submittedAt")) if first_pass else None}
+    return out
+
+@router.get("/api/course/status")
+def course_status_api(u=Depends(_need_user)):
+    return {"courses": course_status(u), "dailyLimit": EXAM_DAILY_LIMIT, "passRatio": PASS_RATIO,
+            "accessUntil": u["access_until"] if u["kind"] == "external" else None}
+
+
 # ── 학습자: 필기평가 ──
 def _cmp_key(code: str):
     return [int(x) if x.isdigit() else 0 for x in str(code).split(".")]
@@ -205,7 +258,8 @@ def exam_info(u=Depends(_need_user)):
         cnt = sum(len(v) for v in (secs or {}).values() if isinstance(v, list))
         if cnt:
             eq_info[eq] = {"count": cnt, "size": min(EXAM_SIZE, cnt)}
-    return {"equipment": eq_info, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "passRatio": PASS_RATIO}
+    return {"equipment": eq_info, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "passRatio": PASS_RATIO,
+            "courses": course_status(u), "dailyLimit": EXAM_DAILY_LIMIT}
 
 class ExamStartIn(BaseModel):
     equipment: str
@@ -220,6 +274,11 @@ def exam_start(body: ExamStartIn, u=Depends(_need_user)):
     picked = _pick(get_content("exam_bank").get(eq), EXAM_SIZE)
     if not picked:
         _m().err(404, "no_questions")
+    st = course_status(u).get(eq)
+    if st and not st["examOpen"]:
+        _m().err(403, "prelearn_required")
+    if st and st["todayLeft"] is not None and st["todayLeft"] <= 0:
+        _m().err(429, "daily_limit")
     q_out, items = [], []
     for i, it in enumerate(picked):
         order = list(range(len(it["q"]["choices"])))
@@ -229,7 +288,11 @@ def exam_start(body: ExamStartIn, u=Depends(_need_user)):
     exam_id = "ex_" + secrets.token_hex(12)
     info = {"orgType": _s(body.orgType, 60), "contact": _s(body.contact, 60)}
     with db.tx() as c:
-        c.execute("DELETE FROM exam_sessions WHERE started_at < ?", (time.time() - 6 * 3600,))
+        c.execute("DELETE FROM exam_sessions WHERE started_at < ?", (time.time() - 3 * 86400,))  # 하루 응시 횟수를 세야 해서 사흘 둔다
+        # 횟수는 저장과 한 묶음으로 다시 센다(동시에 여러 번 눌러도 한도를 못 넘게)
+        if u["kind"] != "internal" and c.execute("SELECT COUNT(*) FROM exam_sessions WHERE user_id=? AND equip=? AND started_at>=?",
+                                                 (u["id"], eq, _kst_day_start())).fetchone()[0] >= EXAM_DAILY_LIMIT:
+            _m().err(429, "daily_limit")
         c.execute("INSERT INTO exam_sessions(id,user_id,equip,info,items,started_at) VALUES(?,?,?,?,?,?)",
                   (exam_id, u["id"], eq, json.dumps(info), json.dumps(items), time.time()))
     return {"ok": True, "examId": exam_id, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "questions": q_out}
@@ -250,8 +313,7 @@ def exam_submit(body: ExamSubmitIn, u=Depends(_need_user)):
             return json.loads(s["result"])
         elapsed = round(time.time() - s["started_at"])
         if elapsed > EXAM_TIME_LIMIT_SEC + EXAM_GRACE_SEC:
-            c.execute("DELETE FROM exam_sessions WHERE id=?", (s["id"],))
-            return _expired()
+            return _expired()  # 기록은 남긴다: 지우면 시간을 넘긴 응시가 하루 횟수에서 빠진다
         items, ans = json.loads(s["items"]), body.answers
         score, agg = 0, {}
         for i, it in enumerate(items):
@@ -289,8 +351,40 @@ def admin_learning(a=Depends(_need_admin)):
         rec.update({"name": r["name"], "org": r["org"], "email": r["email"]})
         recs.append(rec)
     exams = [json.loads(r["doc"]) for r in db.q("SELECT doc FROM exam_results ORDER BY submitted_at DESC LIMIT 5000")]
-    return {"records": recs, "examResults": exams,
+    # 과정 현황: 교육생(외부)·직원 중 사전학습이나 평가 기록이 있거나 승인된 외부 교육생 한 명당 설비별 상태
+    people = []
+    by_user = {}
+    for r in db.q("SELECT user_id, doc FROM exam_results WHERE user_id IS NOT NULL ORDER BY submitted_at"):
+        by_user.setdefault(r["user_id"], []).append(json.loads(r["doc"]))
+    recs_by_user = {r["user_id"]: json.loads(r["rec"]) for r in db.q("SELECT user_id, rec FROM prelearn")}
+    for u in db.q("SELECT * FROM users WHERE status='approved' ORDER BY id"):
+        if u["kind"] == "internal" and u["id"] not in recs_by_user and u["id"] not in by_user:
+            continue
+        people.append({"id": u["id"], "name": u["name"], "org": u["org"], "email": u["email"], "kind": u["kind"],
+                       "accessUntil": u["access_until"], "lastActivityAt": (recs_by_user.get(u["id"]) or {}).get("lastActivityAt"),
+                       "courses": course_status(u, recs_by_user.get(u["id"], {}), by_user.get(u["id"], []))})
+    return {"records": recs, "examResults": exams, "people": people, "dailyLimit": EXAM_DAILY_LIMIT,
             "quizOverrides": get_content("quiz_overrides"), "examBank": get_content("exam_bank")}
+
+class ExamUnlockIn(BaseModel):
+    equipment: str
+    open: bool
+
+@router.post("/api/admin/users/{uid}/exam-unlock")
+def admin_exam_unlock(uid: int, body: ExamUnlockIn, req: Request, a=Depends(_need_admin)):
+    """사전학습을 마치지 않은 교육생에게 필기평가를 바로 열어 준다(경력자·재교육). 닫으면 원래 규칙으로 돌아간다."""
+    eq = body.equipment.strip().lower()
+    if eq not in COURSE_SECTIONS:
+        _m().err(400, "bad_equipment")
+    with db.tx() as c:
+        u = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        if not u:
+            _m().err(404, "no_user")
+        s = _unlocked_set(u)
+        s = (s | {eq}) if body.open else (s - {eq})
+        c.execute("UPDATE users SET exam_unlock=? WHERE id=?", (",".join(sorted(s)), uid))
+        db.audit(c, a["email"], "exam_unlock" if body.open else "exam_relock", u["email"], eq, _m().client_ip(req))
+    return {"ok": True}
 
 class IdsIn(BaseModel):
     ids: list

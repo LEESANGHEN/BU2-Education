@@ -3,7 +3,7 @@
    예전 Google 관리자 앱(prelearn-admin.js)이 하던 일을 교육센터 서버(/api/admin/learning)로 옮겼다.
    참고한 패턴: Coursera·Udemy 강사 대시보드(학습자별 진행 막대 + 상세 펼침), Google Forms 퀴즈 편집(문항 카드·정답 라디오)
 ═══════════════════════════════════════════ */
-var LA={data:null,view:'prelearn',eq:'all',qa:{store:'quiz',equip:null,code:null,pool:[],dirty:false}};
+var LA={data:null,view:'course',eq:'all',qa:{store:'quiz',equip:null,code:null,pool:[],dirty:false}};
 var LA_CH={smtv:(typeof PRELEARN_CHAPTERS_SMTV!=='undefined')?PRELEARN_CHAPTERS_SMTV:null,nbga:(typeof PRELEARN_CHAPTERS_NBGA!=='undefined')?PRELEARN_CHAPTERS_NBGA:null};
 var LA_QUIZ={smtv:(typeof PRELEARN_QUIZ_SMTV!=='undefined')?PRELEARN_QUIZ_SMTV:{},nbga:(typeof PRELEARN_QUIZ_NBGA!=='undefined')?PRELEARN_QUIZ_NBGA:{}};
 var LA_LANGS=[['ko','한국어'],['en','English'],['zhCN','简体中文'],['zhTW','繁體中文'],['ja','日本語'],['vi','Tiếng Việt']];
@@ -26,9 +26,61 @@ function laSpin(){return '<div class="e-spin"><img src="Images/spinner.svg" alt=
 function laLearningHtml(){
   if(!LA.data)return laSpin();
   if(LA.data.failed)return '<div class="e-msg err">학습 현황을 불러오지 못했습니다. 새로고침해 주세요.</div>';
-  var seg='<div class="e-seg" style="max-width:360px"><button class="'+(LA.view==='prelearn'?'on':'')+'" onclick="LA.view=\'prelearn\';amRender()">사전학습 진도</button><button class="'+(LA.view==='exam'?'on':'')+'" onclick="LA.view=\'exam\';amRender()">필기평가 결과</button></div>';
+  var seg='<div class="e-seg" style="max-width:480px">'+[['course','과정 현황'],['prelearn','사전학습 진도'],['exam','필기평가 결과']].map(function(v){return '<button class="'+(LA.view===v[0]?'on':'')+'" onclick="LA.view=\''+v[0]+'\';amRender()">'+v[1]+'</button>';}).join('')+'</div>';
   var chips='<div class="la-chips">'+[['all','전체']].concat(EQUIPMENT_LIST.map(function(e){return [e.id,e.name];})).map(function(x){return '<button class="la-chip'+(LA.eq===x[0]?' on':'')+'" onclick="LA.eq=\''+x[0]+'\';amRender()">'+eesc(x[1])+'</button>';}).join('')+'</div>';
-  return seg+chips+(LA.view==='exam'?laExamHtml():laPrelearnHtml());
+  return seg+chips+(LA.view==='exam'?laExamHtml():LA.view==='course'?laCourseHtml():laPrelearnHtml());
+}
+/* 과정 현황: 교육생 × 설비 한 줄에 사전학습 → 필기평가 → 이수. 열람이 7일 안에 끝나는데 이수 전인 사람을 맨 위로
+   (예전 관리 화면의 「7일 이내 방문인데 사전학습 미완료」 알림을 되살림) */
+function laDaysLeft(until){if(!until)return null;var t=new Date();t.setHours(0,0,0,0);var d=Math.round((new Date(until+'T00:00:00')-t)/864e5);return isNaN(d)?null:d;}
+function laCourseRows(){
+  var rows=[];
+  (LA.data.people||[]).forEach(function(p){
+    var eqs=Object.keys(p.courses||{}).filter(function(eq){var c=p.courses[eq];return c.started||c.examTries||c.openedByAdmin;});
+    var d=laDaysLeft(p.accessUntil);
+    if(!eqs.length){if(p.kind==='external'&&LA.eq==='all')rows.push({p:p,eq:null,c:null,d:d,urgent:d!=null&&d>=0&&d<=7});return;}
+    eqs.forEach(function(eq){if(LA.eq!=='all'&&LA.eq!==eq)return;var c=p.courses[eq];
+      rows.push({p:p,eq:eq,c:c,d:d,urgent:p.kind==='external'&&!c.completedAt&&d!=null&&d>=0&&d<=7});});
+  });
+  rows.sort(function(a,b){return (b.urgent-a.urgent)||String(b.p.lastActivityAt||'').localeCompare(String(a.p.lastActivityAt||''));});
+  return rows;
+}
+function laCourseHtml(){
+  var rows=laCourseRows();
+  if(!rows.length)return '<div class="m-empty">아직 과정을 시작한 교육생이 없습니다.</div>';
+  var seen={},urgent=0;rows.forEach(function(r){if(r.urgent&&!seen[r.p.id]){seen[r.p.id]=1;urgent++;}}); // 사람 수(한 사람이 설비 둘이면 한 명)
+  return (urgent?'<div class="e-msg warn" style="margin-bottom:12px">열람 기간이 7일 안에 끝나는데 아직 이수하지 않은 교육생이 '+urgent+'명 있습니다. 맨 위에 모아 두었습니다.</div>':'')
+    +'<table class="a-table"><thead><tr><th>교육생</th><th>설비</th><th style="width:170px">사전학습</th><th>필기평가</th><th>이수</th><th>열람 종료</th><th></th></tr></thead><tbody>'
+    +rows.map(function(r){
+      var p=r.p,c=r.c;
+      var who='<td class="who"><b>'+eesc(p.name)+'</b><span>'+eesc(p.org)+' · '+eesc(p.email)+'</span></td>';
+      var end=p.accessUntil?eesc(p.accessUntil)+(r.d!=null&&r.d>=0?' <span class="e-badge'+(r.d<=7?' warn':'')+'">'+(r.d===0?'오늘까지':r.d+'일 남음')+'</span>':(r.d!=null&&r.d<0?' <span class="e-badge bad">끝남</span>':'')):'<span style="color:var(--e-tx3)">-</span>';
+      if(!c)return '<tr'+(r.urgent?' class="la-urgent"':'')+'>'+who+'<td colspan="4" style="color:var(--e-tx3)">아직 시작하지 않음</td><td>'+end+'</td><td></td></tr>';
+      var w=c.sections?Math.round(c.submitted/c.sections*100):0;
+      var ex=c.examTries?'최고 '+c.best+'% <span style="color:var(--e-tx3);font-size:12px">('+c.examTries+'회)</span>':(c.examOpen?'<span class="e-badge">응시 가능</span>':'<span class="e-badge">잠김</span>');
+      if(c.openedByAdmin&&!c.prelearnDone)ex+=' <span class="e-badge pri">담당자가 열어 둠</span>';
+      var act='';
+      if(p.kind==='external'&&!c.prelearnDone&&!c.completedAt)act=c.openedByAdmin?'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',false)">평가 다시 잠그기</button>':'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',true)">평가 바로 열기</button>';
+      return '<tr'+(r.urgent?' class="la-urgent"':'')+'>'+who+'<td>'+eesc(laEqName(r.eq))+(p.kind==='internal'?' <span class="e-badge">직원</span>':'')+'</td>'
+        +'<td><div class="la-bar"><i style="width:'+w+'%"></i></div><span class="la-num">'+c.submitted+'/'+c.sections+'</span></td>'
+        +'<td>'+ex+'</td>'
+        +'<td>'+(c.completedAt?'<span class="e-badge ok">'+eesc(String(c.completedAt).slice(0,10))+'</span>':'<span style="color:var(--e-tx3)">-</span>')+'</td>'
+        +'<td style="font-size:13px">'+end+'</td><td><div class="a-acts">'+act+'</div></td></tr>';
+    }).join('')+'</tbody></table>'
+    +'<p class="la-note">필기평가는 사전학습의 모든 섹션 퀴즈를 내면 열립니다(통과 여부와 무관). 외부 교육생은 설비마다 하루 '+(LA.data.dailyLimit||3)+'회까지 볼 수 있고, 합격하면 이수로 바뀝니다. 경력자나 재교육 대상은 「평가 바로 열기」로 사전학습 없이 열어 줄 수 있습니다.</p>';
+}
+/* 평가 바로 열기·다시 잠그기: 확인 창 한 번(GitHub 「Change role」 처럼) */
+function laUnlock(uid,eq,on){
+  var p=(LA.data.people||[]).filter(function(x){return x.id===uid;})[0];if(!p)return;
+  var label=on?'평가 바로 열기':'평가 다시 잠그기';
+  eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+label+'</h2><p class="sub"><b>'+eesc(p.name)+'</b> ('+eesc(p.email)+'), '+eesc(laEqName(eq))+'. '
+    +(on?'사전학습을 마치지 않아도 바로 필기평가를 볼 수 있게 됩니다.':'다시 사전학습을 모두 마쳐야 필기평가를 볼 수 있습니다.')+'</p>'
+    +'<div id="eduMsgBox"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="e-btn" onclick="eduCloseModal()">취소</button>'
+    +'<button class="e-btn pri" onclick="laDoUnlock('+uid+',\''+eq+'\','+on+',this)">'+label+'</button></div></div>');
+}
+function laDoUnlock(uid,eq,on,btn){
+  btn.disabled=true;
+  eduApi('/api/admin/users/'+uid+'/exam-unlock',{equipment:eq,open:on}).then(function(){eduCloseModal();laLoad();},function(){btn.disabled=false;eduShowMsg('err','처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');});
 }
 function laPrelearnHtml(){
   var rows=[];

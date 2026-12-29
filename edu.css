@@ -722,3 +722,41 @@ html:has(.pl-page){height:auto;overflow:auto}
 .a-staff-hd{display:flex;align-items:flex-start;gap:16px;margin:0 0 14px}
 .a-staff-hd p{color:var(--e-tx2);font-size:14px;margin:0;flex:1}
 @media(max-width:640px){.a-staff-hd{flex-direction:column}}
+/* 내 과정: 설비 카드의 세 단계(사전학습 → 필기평가 → 이수)와 다음 할 일 단추 */
+.pl-course{cursor:default}
+.pl-course:hover{transform:none}
+.pl-steps{list-style:none;margin:10px 0 4px;padding:0;width:100%;display:flex;flex-direction:column;gap:0}
+.pl-steps li{position:relative;display:grid;grid-template-columns:18px 1fr;column-gap:10px;padding:0 0 12px;font-size:13px}
+.pl-steps li:last-child{padding-bottom:0}
+.pl-steps li:not(:last-child)::after{content:'';position:absolute;left:8px;top:18px;bottom:2px;width:2px;background:var(--e-line)}
+.pl-steps li.ok:not(:last-child)::after{background:var(--e-ok)}
+.pl-steps i{grid-row:span 2;width:18px;height:18px;border-radius:50%;border:2px solid var(--e-line);background:#fff;box-sizing:border-box;margin-top:1px}
+.pl-steps li.ok i{background:var(--e-ok);border-color:var(--e-ok);box-shadow:inset 0 0 0 3px #fff}
+.pl-steps li.cur i{border-color:var(--e-pri);box-shadow:inset 0 0 0 4px #fff;background:var(--e-pri)}
+.pl-steps li.lock{color:var(--e-tx3)}
+.pl-steps b{font-size:14px;font-weight:600;color:inherit}
+.pl-steps span{color:var(--e-tx3)}
+.pl-course-ft{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;width:100%}
+.pl-days{margin:-8px 0 20px;font-size:14px;color:var(--e-tx2)}
+.pl-days.soon{color:var(--e-warn);font-weight:600}
+/* 목차 마지막 단계: 필기평가 */
+.pl-toc-exam{display:flex;align-items:flex-start;gap:10px;margin:6px 12px 10px;padding:12px;border:1px solid var(--e-line);border-radius:10px;background:#fff;font-size:13px;color:var(--e-tx);text-decoration:none;line-height:1.45}
+a.pl-toc-exam:hover{border-color:var(--e-pri)}
+.pl-toc-exam.lock{background:var(--e-bg2);color:var(--e-tx3)}
+.pl-toc-exam .pl-sec-t{display:flex;flex-direction:column}
+.pl-ic.lock{display:inline-flex;align-items:center;justify-content:center;color:var(--e-tx3)}
+/* 필기평가 잠김·하루 횟수 안내 */
+.ex-lock{display:flex;flex-direction:column;gap:6px;padding:16px 18px;margin:0 0 18px;border-radius:10px;background:var(--e-bg2);border:1px solid var(--e-line);font-size:14px}
+.ex-lock b{font-size:15px}
+.ex-left{font-size:13px;color:var(--e-tx2);margin:-6px 0 14px}
+/* 첫 화면 「내 과정」 */
+.pt-my-hd{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.pt-my-hd .pt-more{margin:0 0 0 auto}
+.pt-my-days{font-size:14px;color:var(--e-tx2)}
+.pt-my-days.soon{color:var(--e-warn);font-weight:600}
+.pt-my-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.pt-my-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:20px;border:1px solid var(--e-line);border-radius:12px;background:#fff}
+.pt-my-card h3{margin:0;font-size:17px}
+.pt-my-card .e-btn{margin-top:10px}
+.a-table tr.la-urgent td{background:var(--e-warn-tint)}
+.pt-sec-hd.pt-my-hd{max-width:none}
