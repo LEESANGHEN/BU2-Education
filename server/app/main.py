@@ -19,7 +19,7 @@ from . import db
 INTERNAL_DOMAIN = os.environ.get("EDU_INTERNAL_DOMAIN", "@intekplus.com").lower()
 ADMIN_HASHES = {h.strip().lower() for h in os.environ.get(
     "EDU_ADMIN_EMAIL_HASHES",
-    # 관리자(회사 메일 SHA-256): 이상헌 부장, 한광일 선임, 최형석(2026-12-18 지정)
+    # 고정 관리자(회사 메일 SHA-256): 이상헌 부장, 한광일 선임, 최한성(2026-12-18 지정). 화면에서 해제할 수 없다
     "3c4183ada38f61988b337616d449e3a546bc763755b393aca46ea457451a2c1f,"
     "c5328ae9da66e074065fe8214c677831159992b47b12984817e14cc695c04843,"
     "877006060b9ccfb04554d455926d8790e45cf062da87532f27375be98a820caa").split(",") if h.strip()}
@@ -151,7 +151,8 @@ def public_user(u) -> dict:
     return {
         "id": u["id"], "kind": u["kind"], "email": u["email"], "name": u["name"], "org": u["org"],
         "status": u["status"], "access_from": u["access_from"], "access_until": u["access_until"],
-        "admin": u["kind"] == "internal" and is_admin_email(u["email"]),
+        "admin": u["kind"] == "internal" and (is_admin_email(u["email"]) or bool(u["is_admin"])),
+        "base_admin": u["kind"] == "internal" and is_admin_email(u["email"]),
         "must_change_pw": bool(u["must_change_pw"]), "state": access_state(u),
     }
 
@@ -349,6 +350,8 @@ def staff_user(email: str, name: str, req: Request, via: str):
             db.audit(c, email, "internal_auto_approve", email, via, client_ip(req))
         elif u["kind"] != "internal":
             err(409, "email_conflict")
+        elif u["last_login_at"] is None:  # 관리자가 로그인 전에 미리 지정한 계정: 첫 로그인 때 실제 이름으로
+            c.execute("UPDATE users SET name=? WHERE id=?", (name, u["id"]))
     u = db.q1("SELECT * FROM users WHERE email=?", (email,))
     st = access_state(u)
     if st != "ok":
@@ -618,6 +621,41 @@ def admin_reset_pw(uid: int, req: Request, a=Depends(need_admin)):
         c.execute("DELETE FROM login_fail WHERE key=?", ("e:" + u["email"],))
         db.audit(c, a["email"], "reset_password", u["email"], "", client_ip(req))
     return {"ok": True, "temp_password": temp}
+
+class StaffAdminIn(BaseModel):
+    email: str
+    admin: bool
+
+STAFF_EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+$")
+
+@app.post("/api/admin/staff/admin")
+def admin_set_staff_admin(body: StaffAdminIn, req: Request, a=Depends(need_admin)):
+    """관리자가 직원을 관리자로 지정·해제한다. 아직 로그인한 적 없는 직원도 회사 메일로 미리 지정할 수 있다.
+    고정 관리자(ADMIN_HASHES)는 해제할 수 없고, 자기 자신도 해제할 수 없다(관리자가 사라지는 일을 막는다)."""
+    email = body.email.strip().lower()
+    if not (email.endswith(INTERNAL_DOMAIN) and STAFF_EMAIL_RE.match(email)) or len(email) > 120:
+        err(400, "staff_email_only")
+    with db.tx() as c:
+        u = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        if u is not None and u["kind"] != "internal":
+            err(409, "email_conflict")
+        if body.admin:
+            if u is None:
+                c.execute("INSERT INTO users(kind,email,name,org,status,approved_at,approved_by,is_admin) "
+                          "VALUES('internal',?,?,'INTEKPLUS','approved',datetime('now'),?,1)", (email, email.split("@")[0], a["email"]))
+            else:
+                c.execute("UPDATE users SET is_admin=1 WHERE id=?", (u["id"],))
+            db.audit(c, a["email"], "grant_admin", email, "", client_ip(req))
+        else:
+            if u is None:
+                err(404, "no_user")
+            if is_admin_email(email):
+                err(400, "base_admin")
+            if email == a["email"].lower():
+                err(400, "self")
+            c.execute("UPDATE users SET is_admin=0 WHERE id=?", (u["id"],))
+            db.audit(c, a["email"], "revoke_admin", email, "", client_ip(req))
+    return {"ok": True}
 
 @app.get("/api/admin/audit")
 def admin_audit(a=Depends(need_admin)):

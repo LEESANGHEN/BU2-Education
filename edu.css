@@ -718,3 +718,7 @@ html:has(.pl-page){height:auto;overflow:auto}
 .pl-done-hd .ex-score{font-size:24px}
 .ex-bar{top:76px}
 @media (max-width:960px){.ex-bar{top:104px}}
+/* 관리 화면 직원 탭: 안내문 + 관리자 지정 단추 */
+.a-staff-hd{display:flex;align-items:flex-start;gap:16px;margin:0 0 14px}
+.a-staff-hd p{color:var(--e-tx2);font-size:14px;margin:0;flex:1}
+@media(max-width:640px){.a-staff-hd{flex-direction:column}}

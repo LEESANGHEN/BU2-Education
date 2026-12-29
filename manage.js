@@ -53,9 +53,16 @@ function amRender(){
     body=AM.audit?'<table class="a-table"><thead><tr><th>시각(UTC)</th><th>처리자</th><th>작업</th><th>대상</th><th>내용</th><th>IP</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="m-empty">기록이 없습니다.</td></tr>')+'</tbody></table>'
       :'<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
   }else if(AM.tab==='staff'){
-    body='<p style="color:var(--e-tx2);font-size:14px;margin:0 0 14px">인텍플러스 직원은 회사 계정으로 로그인하면 자동으로 들어옵니다. 승인할 필요가 없습니다.</p>'
-      +'<table class="a-table"><thead><tr><th>이름</th><th>이메일</th><th>처음 로그인</th><th>마지막 로그인</th></tr></thead><tbody>'
-      +groups.staff.map(function(u){return '<tr><td><b>'+eesc(u.name)+'</b>'+(u.admin?' <span class="e-badge pri">관리자</span>':'')+'</td><td>'+eesc(u.email)+'</td><td style="font-size:13px">'+eesc(amDate(u.created_at))+'</td><td style="font-size:13px">'+eesc(amDate(u.last_login_at))+'</td></tr>';}).join('')
+    var me=((window.EDU&&EDU.user)||{}).email||'';
+    body='<div class="a-staff-hd"><p>인텍플러스 직원은 회사 계정으로 로그인하면 자동으로 들어옵니다. 승인할 필요가 없습니다. 관리자는 다른 직원을 관리자로 지정하거나 해제할 수 있습니다.</p>'
+      +'<button class="e-btn sm pri" onclick="amAdminAdd()">관리자 지정</button></div>'
+      +'<table class="a-table"><thead><tr><th>이름</th><th>이메일</th><th>처음 로그인</th><th>마지막 로그인</th><th></th></tr></thead><tbody>'
+      +groups.staff.map(function(u){
+        var badge=u.base_admin?' <span class="e-badge pri">고정 관리자</span>':(u.admin?' <span class="e-badge pri">관리자</span>':'');
+        var act=u.base_admin?'':(u.admin?(u.email===me?'':'<button class="e-btn sm" onclick="amAdminSet('+u.id+',false)">관리자 해제</button>'):'<button class="e-btn sm" onclick="amAdminSet('+u.id+',true)">관리자로 지정</button>');
+        return '<tr><td><b>'+eesc(u.name)+'</b>'+badge+'</td><td>'+eesc(u.email)+'</td>'
+          +'<td style="font-size:13px">'+(u.last_login_at?eesc(amDate(u.created_at)):'<span style="color:var(--e-tx3)">아직 로그인 안 함</span>')+'</td>'
+          +'<td style="font-size:13px">'+eesc(amDate(u.last_login_at))+'</td><td><div class="a-acts">'+act+'</div></td></tr>';}).join('')
       +'</tbody></table>';
   }else{
     var list=groups[AM.tab];
@@ -93,6 +100,28 @@ function amLoad(){
   eduApi('/api/admin/users').then(function(d){AM.items=d.items;AM.pending=d.pending;amRender();if(AM.tab==='audit')amTab('audit');},function(e){
     document.getElementById('amRoot').innerHTML='<div class="e-wrap m-body"><div class="e-msg err">'+(e.code==='admin_only'?'관리자로 지정된 계정만 쓸 수 있는 화면입니다.':'목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.')+'</div></div>';
   });
+}
+/* 관리자 지정·해제: GitHub 조직 「Change role」처럼 확인 창 한 번 거쳐 바로 반영 */
+var AM_ADM_ERR={staff_email_only:'인텍플러스 회사 메일(@intekplus.com)만 지정할 수 있습니다.',email_conflict:'같은 메일로 가입한 외부 교육생 계정이 있어 지정할 수 없습니다.',base_admin:'고정 관리자는 해제할 수 없습니다.',self:'자기 자신은 해제할 수 없습니다. 다른 관리자에게 부탁해 주세요.',no_user:'해당 직원을 찾지 못했습니다.'};
+function amAdminAdd(){
+  eduModal(eduHead()+'<div class="e-modal-bd"><h2>관리자 지정</h2><p class="sub">지정한 직원은 바로 교육 관리 화면을 쓸 수 있습니다. 아직 로그인한 적 없는 직원도 회사 메일로 미리 지정할 수 있습니다.</p>'
+    +'<div id="eduMsgBox"></div><div class="e-field"><label for="am_adm">회사 메일</label><input class="e-in" id="am_adm" type="email" maxlength="120" placeholder="예: hong@intekplus.com" autocomplete="off"></div>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end"><button class="e-btn" onclick="eduCloseModal()">취소</button><button class="e-btn pri" id="am_adm_go" onclick="amAdminDo(eduV(\'am_adm\'),true,this)">지정</button></div></div>');
+  var i=document.getElementById('am_adm');i.focus();i.addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('am_adm_go').click();});
+}
+function amAdminSet(id,on){
+  var u=amFind(id),label=on?'관리자로 지정':'관리자 해제';
+  eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+label+'</h2><p class="sub"><b>'+eesc(u.name)+'</b> ('+eesc(u.email)+')'
+    +(on?'은(는) 바로 교육 관리 화면을 쓸 수 있게 됩니다.':'은(는) 바로 교육 관리 화면을 쓸 수 없게 됩니다. 학습 화면은 그대로 씁니다.')+'</p>'
+    +'<div id="eduMsgBox"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="e-btn" onclick="eduCloseModal()">취소</button>'
+    +'<button class="e-btn '+(on?'pri':'danger')+'" onclick="amAdminDo(\''+eesc(u.email)+'\','+on+',this)">'+label+'</button></div></div>');
+}
+function amAdminDo(email,on,btn){
+  email=String(email||'').trim();
+  if(!email){eduShowMsg('err','회사 메일을 적어 주세요.');return;}
+  btn.disabled=true;
+  eduApi('/api/admin/staff/admin',{email:email,admin:on}).then(function(){eduCloseModal();amLoad();},
+    function(e){btn.disabled=false;eduShowMsg('err',AM_ADM_ERR[e.code]||'처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');});
 }
 function amFind(id){return AM.items.filter(function(u){return u.id===id;})[0];}
 

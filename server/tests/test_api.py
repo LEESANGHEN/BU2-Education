@@ -369,3 +369,46 @@ def test_check_admin_only_admins(client):
     J(ext, "/api/auth/login", {"email": "agent@vn.example", "password": PW})
     assert ext.get("/api/auth/check").status_code == 204 and ext.get("/api/auth/check-admin").status_code == 403
     assert admin.get("/api/auth/check-admin").status_code == 204
+
+
+# ── 관리자 지정 ──
+def test_admin_can_grant_and_revoke_staff_admin(client):
+    staff(client)  # 고정 관리자
+    kim = TestClient(main.app); staff(kim, "kim@intekplus.com")
+    assert kim.get("/api/admin/users").status_code == 403
+    assert J(client, "/api/admin/staff/admin", {"email": "Kim@intekplus.com", "admin": True}).json()["ok"]
+    me = kim.get("/api/me").json()["user"]
+    assert me["admin"] is True and me["base_admin"] is False
+    assert kim.get("/api/admin/users").status_code == 200  # 다시 로그인하지 않아도 바로
+    # 지정된 관리자도 다른 직원을 지정할 수 있다
+    assert J(kim, "/api/admin/staff/admin", {"email": "lee@intekplus.com", "admin": True}).status_code == 200
+    assert J(client, "/api/admin/staff/admin", {"email": "kim@intekplus.com", "admin": False}).status_code == 200
+    assert kim.get("/api/admin/users").status_code == 403
+    acts = [(r["action"], r["target"]) for r in client.get("/api/admin/audit").json()["items"]]
+    assert ("grant_admin", "kim@intekplus.com") in acts and ("revoke_admin", "kim@intekplus.com") in acts
+
+def test_grant_admin_before_first_login(client):
+    staff(client)
+    assert J(client, "/api/admin/staff/admin", {"email": "park@intekplus.com", "admin": True}).status_code == 200
+    row = [u for u in client.get("/api/admin/users").json()["items"] if u["email"] == "park@intekplus.com"][0]
+    assert row["kind"] == "internal" and row["admin"] and row["last_login_at"] is None
+    park = TestClient(main.app); me = staff(park, "park@intekplus.com")
+    assert me["admin"] is True and me["name"] == "park"
+    assert park.get("/api/auth/check-admin").status_code == 204
+
+def test_grant_admin_rules(client):
+    staff(client)
+    for e in ("agent@vn.example", "x@intekplus.com.evil", "a b@intekplus.com", ""):
+        assert J(client, "/api/admin/staff/admin", {"email": e, "admin": True}).status_code == 400, e
+    signup(client, email="ext@intekplus.co")  # 외부 계정과 같은 메일은 직원 관리자로 만들 수 없다
+    assert J(client, "/api/admin/staff/admin", {"email": "ext@intekplus.co", "admin": True}).status_code == 400
+    # 고정 관리자와 자기 자신은 해제할 수 없다
+    assert J(client, "/api/admin/staff/admin", {"email": ADMIN, "admin": False}).json()["detail"] == "base_admin"
+    assert J(client, "/api/admin/staff/admin", {"email": "nobody@intekplus.com", "admin": False}).status_code == 404
+    J(client, "/api/admin/staff/admin", {"email": "kim@intekplus.com", "admin": True})
+    kim = TestClient(main.app); staff(kim, "kim@intekplus.com")
+    assert J(kim, "/api/admin/staff/admin", {"email": "kim@intekplus.com", "admin": False}).json()["detail"] == "self"
+    # 관리자가 아니면 못 한다
+    lee = TestClient(main.app); staff(lee, "lee@intekplus.com")
+    assert J(lee, "/api/admin/staff/admin", {"email": "lee@intekplus.com", "admin": True}).status_code == 403
+    assert J(TestClient(main.app), "/api/admin/staff/admin", {"email": "lee@intekplus.com", "admin": True}).status_code == 401
