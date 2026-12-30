@@ -198,7 +198,12 @@ function renderHelp(){
   if(/^#board/.test(location.hash)){var a=document.getElementById('ask');if(a)setTimeout(function(){a.scrollIntoView();},30);}
   else if(location.hash==='#ask'||location.hash==='#faq'){var t=document.getElementById(location.hash.slice(1));if(t)setTimeout(function(){t.scrollIntoView();},30);}
 }
-window.onEduAuth=function(){if(!HB.dirty)hbRender();};
+window.onEduAuth=function(){
+  if(HB.dirty)return;
+  hbRender();
+  // 로그인이 확인되면 게시판이 자주 묻는 질문 위로 올라간다 → 게시판 링크로 왔으면 그 자리로 다시 맞춘다
+  if(/^#board/.test(location.hash))setTimeout(function(){var a=document.getElementById('ask');if(a)a.scrollIntoView();},40);
+};
 (function(){var prev=window.onSiteLang;window.onSiteLang=function(l){if(prev)prev(l);renderHelp();};})();
 document.addEventListener('DOMContentLoaded',renderHelp);
 
@@ -208,7 +213,7 @@ document.addEventListener('DOMContentLoaded',renderHelp);
    GitHub Issues 목록(내 글만 거르기, 검색)과 Zendesk 요청 화면(답변 달린 글은 수정 잠금).
 ═══════════════════════════════════════════ */
 var HB_I18N={
-ko:{bSecretTag:'비밀글',bT:'문의 게시판',bP:'궁금한 점을 글로 남기면 교육 담당자가 이 게시판에 답변을 답니다. 비밀글은 나와 교육 담당자만 볼 수 있습니다.',
+ko:{bNewAns:'새 답변',bSecretTag:'비밀글',bT:'문의 게시판',bP:'궁금한 점을 글로 남기면 교육 담당자가 이 게시판에 답변을 답니다. 비밀글은 나와 교육 담당자만 볼 수 있습니다.',
   bWrite:'글쓰기',bSearch:'제목이나 내용으로 검색',bAllCat:'모든 분류',bMine:'내 글만',bNo:'번호',bTitle:'제목',bAuthor:'작성자',bStatus:'상태',bDate:'작성일',
   sOpen:'답변 대기',sDone:'답변 완료',bLocked:'비밀글입니다',bEmpty:'아직 글이 없습니다. 첫 문의를 남겨 보세요.',bNoHit:'찾는 글이 없습니다.',
   bSecret:'비밀글로 쓰기',bSecretHint:'나와 교육 담당자만 볼 수 있습니다.',bTitlePh:'한 줄로 요약해 주세요',bSave:'등록',bEditSave:'수정 완료',bCancel:'취소',
@@ -218,7 +223,7 @@ ko:{bSecretTag:'비밀글',bT:'문의 게시판',bP:'궁금한 점을 글로 남
   bNeedLogin:'게시판 글은 로그인해야 볼 수 있습니다.',bLogin:'로그인',gLogin:'로그인하면 문의 게시판에서 지난 문의와 답변을 볼 수 있습니다.',bPrev:'이전',bNext:'다음',
   bReplyMail:'답변 이메일',bAdminInfo:'관리자에게만 보이는 정보',
   e_title_length:'제목을 2자 이상 100자 이하로 적어 주세요.',e_secret:'비밀글이라 볼 수 없습니다.',e_not_found:'글이 없거나 지워졌습니다.',e_answered:'답변이 달린 글은 고칠 수 없습니다.',e_answer_length:'답변이 너무 깁니다.',e_load:'목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.'},
-en:{bSecretTag:'Private',bT:'Question board',bP:'Post your question and the training coordinator will answer it here. Private posts are visible only to you and the coordinator.',
+en:{bNewAns:'New answer',bSecretTag:'Private',bT:'Question board',bP:'Post your question and the training coordinator will answer it here. Private posts are visible only to you and the coordinator.',
   bWrite:'New post',bSearch:'Search titles and text',bAllCat:'All categories',bMine:'My posts',bNo:'No.',bTitle:'Title',bAuthor:'Author',bStatus:'Status',bDate:'Posted',
   sOpen:'Waiting',sDone:'Answered',bLocked:'Private post',bEmpty:'No posts yet. Ask the first question.',bNoHit:'No posts found.',
   bSecret:'Private post',bSecretHint:'Only you and the training coordinator can see it.',bTitlePh:'Sum it up in one line',bSave:'Post',bEditSave:'Save changes',bCancel:'Cancel',
@@ -228,7 +233,7 @@ en:{bSecretTag:'Private',bT:'Question board',bP:'Post your question and the trai
   bNeedLogin:'Sign in to read board posts.',bLogin:'Sign in',gLogin:'Sign in to see your past questions and answers on the question board.',bPrev:'Previous',bNext:'Next',
   bReplyMail:'Reply email',bAdminInfo:'Visible to admins only',
   e_title_length:'Title must be 2 to 100 characters.',e_secret:'This post is private.',e_not_found:'The post does not exist or was deleted.',e_answered:'Posts with an answer cannot be edited.',e_answer_length:'The answer is too long.',e_load:'Could not load the list. Please try again later.'},
-'zh-CN':{bSecretTag:'私密',bT:'咨询留言板',bP:'留下您的问题，培训负责人会在此回复。私密帖只有您和培训负责人可以查看。',
+'zh-CN':{bNewAns:'新回复',bSecretTag:'私密',bT:'咨询留言板',bP:'留下您的问题，培训负责人会在此回复。私密帖只有您和培训负责人可以查看。',
   bWrite:'发帖',bSearch:'按标题或内容搜索',bAllCat:'全部分类',bMine:'只看我的',bNo:'编号',bTitle:'标题',bAuthor:'作者',bStatus:'状态',bDate:'发布日期',
   sOpen:'待回复',sDone:'已回复',bLocked:'私密帖',bEmpty:'还没有帖子，来提第一个问题吧。',bNoHit:'没有找到帖子。',
   bSecret:'设为私密帖',bSecretHint:'只有您和培训负责人可以查看。',bTitlePh:'用一句话概括',bSave:'发布',bEditSave:'保存修改',bCancel:'取消',
@@ -238,7 +243,7 @@ en:{bSecretTag:'Private',bT:'Question board',bP:'Post your question and the trai
   bNeedLogin:'登录后才能查看留言板。',bLogin:'登录',gLogin:'登录后可在咨询留言板查看以往的咨询和回复。',bPrev:'上一页',bNext:'下一页',
   bReplyMail:'回复邮箱',bAdminInfo:'仅管理员可见',
   e_title_length:'标题请填写2到100个字。',e_secret:'这是私密帖，无法查看。',e_not_found:'帖子不存在或已删除。',e_answered:'已回复的帖子不能修改。',e_answer_length:'回复太长。',e_load:'列表加载失败，请稍后重试。'},
-'zh-TW':{bSecretTag:'私密',bT:'諮詢留言板',bP:'留下您的問題，教育負責人會在此回覆。私密文章只有您和教育負責人可以查看。',
+'zh-TW':{bNewAns:'新回覆',bSecretTag:'私密',bT:'諮詢留言板',bP:'留下您的問題，教育負責人會在此回覆。私密文章只有您和教育負責人可以查看。',
   bWrite:'發文',bSearch:'依標題或內容搜尋',bAllCat:'全部分類',bMine:'只看我的',bNo:'編號',bTitle:'標題',bAuthor:'作者',bStatus:'狀態',bDate:'發布日期',
   sOpen:'待回覆',sDone:'已回覆',bLocked:'私密文章',bEmpty:'還沒有文章，來提第一個問題吧。',bNoHit:'找不到文章。',
   bSecret:'設為私密文章',bSecretHint:'只有您和教育負責人可以查看。',bTitlePh:'用一句話概括',bSave:'發布',bEditSave:'儲存修改',bCancel:'取消',
@@ -248,7 +253,7 @@ en:{bSecretTag:'Private',bT:'Question board',bP:'Post your question and the trai
   bNeedLogin:'登入後才能查看留言板。',bLogin:'登入',gLogin:'登入後可在諮詢留言板查看以往的諮詢和回覆。',bPrev:'上一頁',bNext:'下一頁',
   bReplyMail:'回覆信箱',bAdminInfo:'僅管理員可見',
   e_title_length:'標題請填寫2到100個字。',e_secret:'這是私密文章，無法查看。',e_not_found:'文章不存在或已刪除。',e_answered:'已回覆的文章不能修改。',e_answer_length:'回覆太長。',e_load:'列表載入失敗，請稍後再試。'},
-ja:{bSecretTag:'非公開',bT:'お問い合わせ掲示板',bP:'質問を投稿すると、教育担当者がこの掲示板で回答します。非公開の投稿はあなたと教育担当者だけが見られます。',
+ja:{bNewAns:'新しい回答',bSecretTag:'非公開',bT:'お問い合わせ掲示板',bP:'質問を投稿すると、教育担当者がこの掲示板で回答します。非公開の投稿はあなたと教育担当者だけが見られます。',
   bWrite:'投稿する',bSearch:'タイトルや本文で検索',bAllCat:'すべての分類',bMine:'自分の投稿のみ',bNo:'番号',bTitle:'タイトル',bAuthor:'投稿者',bStatus:'状態',bDate:'投稿日',
   sOpen:'回答待ち',sDone:'回答済み',bLocked:'非公開の投稿です',bEmpty:'まだ投稿がありません。最初の質問をどうぞ。',bNoHit:'投稿が見つかりません。',
   bSecret:'非公開で投稿',bSecretHint:'あなたと教育担当者だけが見られます。',bTitlePh:'一行で要約してください',bSave:'投稿',bEditSave:'修正を保存',bCancel:'キャンセル',
@@ -258,7 +263,7 @@ ja:{bSecretTag:'非公開',bT:'お問い合わせ掲示板',bP:'質問を投稿�
   bNeedLogin:'掲示板の投稿はログインすると見られます。',bLogin:'ログイン',gLogin:'ログインすると、お問い合わせ掲示板で過去の質問と回答を確認できます。',bPrev:'前へ',bNext:'次へ',
   bReplyMail:'返信先メール',bAdminInfo:'管理者のみ表示',
   e_title_length:'タイトルは2〜100文字で入力してください。',e_secret:'非公開の投稿のため見られません。',e_not_found:'投稿が存在しないか、削除されました。',e_answered:'回答済みの投稿は修正できません。',e_answer_length:'回答が長すぎます。',e_load:'一覧を読み込めませんでした。しばらくしてから再度お試しください。'},
-vi:{bSecretTag:'Riêng tư',bT:'Bảng hỏi đáp',bP:'Hãy đăng câu hỏi, người phụ trách đào tạo sẽ trả lời ngay trên bảng này. Bài riêng tư chỉ bạn và người phụ trách xem được.',
+vi:{bNewAns:'Trả lời mới',bSecretTag:'Riêng tư',bT:'Bảng hỏi đáp',bP:'Hãy đăng câu hỏi, người phụ trách đào tạo sẽ trả lời ngay trên bảng này. Bài riêng tư chỉ bạn và người phụ trách xem được.',
   bWrite:'Viết bài',bSearch:'Tìm theo tiêu đề hoặc nội dung',bAllCat:'Tất cả phân loại',bMine:'Chỉ bài của tôi',bNo:'Số',bTitle:'Tiêu đề',bAuthor:'Người viết',bStatus:'Trạng thái',bDate:'Ngày đăng',
   sOpen:'Chờ trả lời',sDone:'Đã trả lời',bLocked:'Bài riêng tư',bEmpty:'Chưa có bài nào. Hãy đặt câu hỏi đầu tiên.',bNoHit:'Không tìm thấy bài.',
   bSecret:'Đăng riêng tư',bSecretHint:'Chỉ bạn và người phụ trách đào tạo xem được.',bTitlePh:'Tóm tắt trong một dòng',bSave:'Đăng',bEditSave:'Lưu thay đổi',bCancel:'Hủy',
@@ -342,7 +347,7 @@ function hbListHtml(d){
   if(!d.items.length)return bar+'<div class="hb-empty">'+hpEsc(hpx(HB.q||HB.cat||HB.mine?'bNoHit':'bEmpty'))+'</div>';
   var rows=d.items.map(function(i){
     var title=i.locked?'<span class="hb-locked">'+HB_LOCK+hpEsc(hpx('bLocked'))+'</span>'
-      :(i.secret?HB_LOCK:'')+'<span class="hb-tt">'+hpEsc(i.title)+'</span>'+(i.guest?' <span class="hb-tag">'+hpEsc(hpx('bGuest'))+'</span>':'');
+      :(i.secret?HB_LOCK:'')+'<span class="hb-tt">'+hpEsc(i.title)+'</span>'+(i.new_answer?' <span class="hb-tag new">'+hpEsc(hpx('bNewAns'))+'</span>':'')+(i.guest?' <span class="hb-tag">'+hpEsc(hpx('bGuest'))+'</span>':'');
     var open=i.locked?'':' onclick="hbGo(\'#board/'+i.id+'\')" onkeydown="if(event.key===\'Enter\')hbGo(\'#board/'+i.id+'\')" tabindex="0" role="link"';
     return '<li class="hb-row'+(i.locked?' locked':'')+(i.mine?' mine':'')+'"'+open+'>'
       +'<span class="hb-no">'+i.id+'</span>'
@@ -363,7 +368,7 @@ function hbListHtml(d){
 function hbOpen(id,edit){
   var box=hbEl();
   box.innerHTML='<div class="hb-load"><img src="Images/spinner.svg" width="36" height="36" alt=""></div>';
-  eduApi('/api/board/'+id).then(function(p){HB.post=p;if(edit&&p.can_edit)hbForm(p);else box.innerHTML=hbPostHtml(p);},
+  eduApi('/api/board/'+id).then(function(p){HB.post=p;if(p.new_answer)EDU.refreshAnswers();if(edit&&p.can_edit)hbForm(p);else box.innerHTML=hbPostHtml(p);},
     function(e){box.innerHTML='<div class="e-msg err">'+hpEsc(hbErrText(e))+'</div><button class="e-btn" onclick="hbGo(\'#board\')">'+hpEsc(hpx('bList'))+'</button>';});
 }
 function hbPostHtml(p){

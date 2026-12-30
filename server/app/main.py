@@ -474,7 +474,8 @@ def me(req: Request):
     u = current_user(req)
     if not u:
         return {"user": None}
-    return {"user": public_user(u)}
+    new = db.q("SELECT id FROM inquiries WHERE user_id=? AND answer_seen=0", (u["id"],))
+    return {"user": dict(public_user(u), new_answers=len(new), new_answer_id=new[0]["id"] if len(new) == 1 else None)}
 
 @app.get("/api/auth/check")
 def check(req: Request):
@@ -753,7 +754,7 @@ def _board_item(row, u, admin: bool) -> dict:
     return {"id": row["id"], "category": row["category"], "equip": row["equip"],
             "title": row["title"] if readable else "", "secret": bool(row["secret"]), "locked": not readable,
             "author": (row["name"] if (mine or admin) else _mask(row["name"])), "org": row["org"] if admin else "",
-            "guest": row["user_id"] is None, "mine": mine, "status": row["status"], "created_at": row["created_at"]}
+            "guest": row["user_id"] is None, "mine": mine, "new_answer": mine and not row["answer_seen"], "status": row["status"], "created_at": row["created_at"]}
 
 class BoardIn(BaseModel):
     category: str
@@ -813,6 +814,9 @@ def board_get(iid: int, u=Depends(need_user)):
     if not _can_read(r, u, admin):
         err(403, "secret")
     d = _board_item(r, u, admin)
+    if d["new_answer"]:  # 글쓴이가 열어 보면 새 답변 표시를 지운다
+        with db.tx() as c:
+            c.execute("UPDATE inquiries SET answer_seen=1 WHERE id=?", (iid,))
     d.update({"message": r["message"], "answer": r["answer"] or "", "answered_at": r["answered_at"],
               "updated_at": r["updated_at"], "can_edit": d["mine"] and not r["answer"], "can_delete": d["mine"] or admin})
     if admin:
@@ -861,15 +865,16 @@ def board_delete(iid: int, req: Request, u=Depends(need_user)):
 
 @app.post("/api/admin/board/{iid}/answer")
 def board_answer(iid: int, body: AnswerIn, req: Request, a=Depends(need_admin)):
-    _row(iid)
+    r = _row(iid)
     ans = body.answer.strip()
     if len(ans) > 5000:
         err(400, "answer_length")
     with db.tx() as c:
         if ans:
-            c.execute("UPDATE inquiries SET answer=?,answered_at=datetime('now'),answered_by=?,status='done',done_at=datetime('now'),done_by=? WHERE id=?",
-                      (ans, a["name"] or a["email"], a["email"], iid))
+            seen = 1 if r["user_id"] in (None, a["id"]) or ans == r["answer"] else 0  # 새 답변이나 고친 답변은 글쓴이에게 표시
+            c.execute("UPDATE inquiries SET answer=?,answered_at=datetime('now'),answered_by=?,status='done',done_at=datetime('now'),done_by=?,answer_seen=min(?,CASE WHEN answer IS NULL THEN 1 ELSE answer_seen END) WHERE id=?",
+                      (ans, a["name"] or a["email"], a["email"], seen, iid))
         else:
-            c.execute("UPDATE inquiries SET answer=NULL,answered_at=NULL,answered_by=NULL,status='open',done_at=NULL,done_by=NULL WHERE id=?", (iid,))
+            c.execute("UPDATE inquiries SET answer=NULL,answered_at=NULL,answered_by=NULL,answer_seen=1,status='open',done_at=NULL,done_by=NULL WHERE id=?", (iid,))
         db.audit(c, a["email"], "inquiry_answer" if ans else "inquiry_answer_clear", str(iid), "", client_ip(req))
     return {"ok": True}

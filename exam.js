@@ -78,10 +78,33 @@ function renderPick(){
 }
 function pickExamEquip(id){EX.equip=id;EX.mode='gate';renderGate();}
 
+/* ── 보던 시험 이어 보기(Coursera·Google Forms 처럼 답은 서버에 저장, 시간은 계속 흐른다) ── */
+function exActive(eq){
+  var a=EX.info&&EX.info.active&&EX.info.active[eq];if(!a)return null;
+  if(!a.deadline)a.deadline=Date.now()+a.timeLeftSec*1000;
+  return a.deadline>Date.now()?a:null;
+}
+function exClearActive(){if(EX.info&&EX.info.active)delete EX.info.active[EX.equip];}
+function renderResumeGate(root){
+  var a=exActive(EX.equip),m=function(){var s=Math.max(0,Math.round((a.deadline-Date.now())/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+  var st=function(){return fmtEx(pt('examResumeSt'),m(),a.answered,a.total);};
+  root.innerHTML='<div class="apf-card pl-gate"><button class="e-link pl-back" onclick="examBackToCourse()">← '+esc(pt('goCourseBtn'))+'</button>'
+    +'<h1>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examGateTitle'))+'</h1>'
+    +'<div class="ex-resume" id="ex_resume"><b>'+esc(pt('examResumeT'))+'</b><p>'+esc(pt('examResumeP'))+'</p><span id="ex_resume_st">'+esc(st())+'</span></div>'
+    +'<button class="apf-submit" id="ex_start_btn" onclick="startExam()">'+esc(pt('examResumeBtn'))+'</button></div>';
+  clearInterval(EX.resumeTimer);
+  EX.resumeTimer=setInterval(function(){
+    var el=document.getElementById('ex_resume_st');if(!el){clearInterval(EX.resumeTimer);return;}
+    if(a.deadline<=Date.now()){clearInterval(EX.resumeTimer);loadExamInfo();return;}
+    el.textContent=st();
+  },1000);
+}
+
 /* ── 응시자 정보 입력 ── */
 function renderGate(){
   EX.mode='gate';
   var root=document.getElementById('exRoot');
+  if(exActive(EX.equip)){renderResumeGate(root);return;}
   if(!examEquipAvailable(EX.equip)){root.innerHTML='<div class="apf-card pl-gate"><div class="apf-warn">'+esc(pt('examNotReady'))+'</div></div>';return;}
   var me=EDU.user||{};EX.name=me.name||'';EX.org=me.org||'';
   var cs=exCourse(EX.equip);
@@ -104,7 +127,7 @@ function renderGate(){
     +'<button class="e-link pl-back" onclick="examBackToCourse()">← '+esc(pt('goCourseBtn'))+'</button>'
     +'<h1>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examGateTitle'))+'</h1>'
     +'<p class="pl-lead">'+esc(intro)+'</p>'
-    +'<ul class="ex-rules"><li>'+esc(fmtEx(pt('exRuleN'),examSize(EX.equip)))+'</li><li>'+esc(fmtEx(pt('exRuleT'),examLimitMin()))+'</li><li>'+esc(pt('exRulePass'))+'</li></ul>'
+    +'<ul class="ex-rules"><li>'+esc(fmtEx(pt('exRuleN'),examSize(EX.equip)))+'</li><li>'+esc(fmtEx(pt('exRuleT'),examLimitMin()))+'</li><li>'+esc(pt('exRuleS'))+'</li><li>'+esc(pt('exRulePass'))+'</li></ul>'
     +(cs&&cs.todayLeft!=null?'<p class="ex-left" id="ex_left">'+esc(fmtEx(pt('todayLeft'),cs.todayLeft))+'</p>':'')
     +(cs&&cs.openedByAdmin&&!cs.prelearnDone?'<p class="ex-left">'+esc(pt('openedByAdmin'))+'</p>':'')
     +'<div class="apf-row2">'
@@ -121,15 +144,17 @@ function renderGate(){
 
 /* 응시 시작 — 서버가 문제를 무작위로 뽑아 보내준다(정답은 포함되지 않음) */
 function startExam(){
-  var name=document.getElementById('ex_name').value.trim();
-  var org=document.getElementById('ex_org').value.trim();
-  if(!name||!org){exAlert(pt('needNameOrg'));return;}
-  EX.name=name;EX.org=org;
-  EX.orgType=document.getElementById('ex_orgtype').value.trim();
-  EX.contact=document.getElementById('ex_contact').value.trim();
-  var btn=document.getElementById('ex_start_btn');
+  if(document.getElementById('ex_name')){ // 이어 보기 화면에는 입력칸이 없다
+    var name=document.getElementById('ex_name').value.trim();
+    var org=document.getElementById('ex_org').value.trim();
+    if(!name||!org){exAlert(pt('needNameOrg'));return;}
+    EX.name=name;EX.org=org;
+    EX.orgType=document.getElementById('ex_orgtype').value.trim();
+    EX.contact=document.getElementById('ex_contact').value.trim();
+  }
+  var btn=document.getElementById('ex_start_btn'),btnTx=btn?btn.textContent:'';
   if(btn){btn.disabled=true;btn.textContent=pt('examSubmitting');}
-  eduApi('/api/exam/start',{equipment:EX.equip,orgType:EX.orgType,contact:EX.contact})
+  eduApi('/api/exam/start',{equipment:EX.equip,orgType:EX.orgType||'',contact:EX.contact||''})
     .catch(function(e){
       if(e.code==='no_questions'){renderMessage('examNotReady');return null;}
       if(e.code==='prelearn_required'||e.code==='daily_limit'){loadExamInfo();return null;}
@@ -137,16 +162,17 @@ function startExam(){
     .then(function(data){
       if(!data)return;
       if(typeof plViPatch==='function')plViPatch(data.questions);
-      var cs=exCourse(EX.equip);if(cs&&cs.todayLeft!=null)cs.todayLeft=Math.max(0,cs.todayLeft-1);
-      EX.session={examId:data.examId,questions:data.questions||[],deadline:Date.now()+(data.timeLimitSec||1800)*1000,startedAtLocal:Date.now()};
-      EX.picks={};
+      var cs=exCourse(EX.equip);if(!data.resumed&&cs&&cs.todayLeft!=null)cs.todayLeft=Math.max(0,cs.todayLeft-1);
+      EX.session={examId:data.examId,questions:data.questions||[],deadline:Date.now()+(data.timeLeftSec!=null?data.timeLeftSec:(data.timeLimitSec||1800))*1000,startedAtLocal:Date.now()};
+      EX.picks={};EX.unsaved={};exClearActive();
+      Object.keys(data.picks||{}).forEach(function(k){EX.picks[+k]=data.picks[k];});
       EX.mode='exam';
       renderExam();
       startExamTimer();
       window.onbeforeunload=function(){return '';}; // 응시 중 실수로 페이지를 떠나는 것을 막는다
     })
     .catch(function(){
-      if(btn){btn.disabled=false;btn.textContent=pt('examStartBtn');}
+      if(btn){btn.disabled=false;btn.textContent=btnTx;}
       exAlert(pt('examStartFail'));
     });
 }
@@ -166,7 +192,7 @@ function renderExam(){
   }).join('');
   root.innerHTML='<div class="ex-wrap">'
     +'<div class="ex-bar"><div class="ex-bar-l"><b>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examTitle'))+'</b>'
-      +'<span class="pl-sub" id="ex_answered"></span><span class="pl-dots-bar"><i id="ex_prog"></i></span></div>'
+      +'<span class="pl-sub" id="ex_answered"></span><span class="pl-dots-bar"><i id="ex_prog"></i></span><span class="ex-save" id="ex_save" role="status"></span></div>'
       +'<div class="ex-timer" id="ex_timer_box"><span>'+esc(pt('examTimeLeft'))+'</span><b id="ex_timer">--:--</b></div></div>'
     +'<div class="pl-quiz ex-quiz">'+cards
     +'<div class="ex-foot"><button class="e-btn" id="ex_goun" onclick="examGoUnanswered()">'+esc(pt('goUnanswered'))+'</button>'
@@ -201,7 +227,24 @@ function examPick(qi,idx){
   EX.picks[qi]=idx;
   document.querySelectorAll('#ex_q_'+qi+' .pl-opt').forEach(function(l,i){l.classList.toggle('sel',i===idx);});
   updateAnswered();
+  EX.unsaved=EX.unsaved||{};EX.unsaved[qi]=idx;savePicks();
 }
+/* 고른 답을 바로 저장한다. 한 번에 하나씩 보내고, 실패하면 3초 뒤 남은 답을 모아 다시 보낸다 */
+function savePicks(){
+  if(EX.saving||!EX.session||EX.mode!=='exam')return;
+  var send=EX.unsaved||{},id=EX.session.examId;if(!Object.keys(send).length)return;
+  EX.saving=true;EX.unsaved={};
+  eduApi('/api/exam/picks',{examId:id,picks:send}).then(function(){
+    EX.saving=false;exSaveMsg('exSaved');savePicks();
+  },function(e){
+    EX.saving=false;
+    if(!EX.session||EX.session.examId!==id)return;
+    Object.keys(send).forEach(function(k){if(EX.unsaved[k]===undefined)EX.unsaved[k]=send[k];});
+    if(e.status===404||e.status===410||e.status===400)return; // 다시 보내도 받지 않는다. 제출 때 안내한다
+    exSaveMsg('exSaveRetry',true);setTimeout(savePicks,3000);
+  });
+}
+function exSaveMsg(k,bad){var el=document.getElementById('ex_save');if(el){el.textContent=pt(k);el.classList.toggle('bad',!!bad);}}
 function fmtEx(tpl){var a=arguments;return String(tpl).replace(/\{(\d)\}/g,function(_,i){var v=a[+i+1];return v==null?'':String(v);});}
 
 /* 남은 시간 표시 — 0이 되면 지금까지 고른 답으로 자동 제출한다(최종 판정은 서버 시계 기준) */

@@ -146,13 +146,21 @@ def test_exam_opens_after_prelearn_even_if_not_all_passed(client):
     # 다른 설비는 따로 잠김
     assert client.get("/api/course/status").json()["courses"]["nbga"]["examOpen"] is False
 
+def new_exam(c, eq="smtv"):
+    """새 시험을 하나 시작하고, 다음에 또 새로 시작할 수 있게 이어 보기 대상에서 뺀다."""
+    from app import db
+    eid = J(c, "/api/exam/start", {"equipment": eq}).json()["examId"]
+    with db.tx() as k:
+        k.execute("UPDATE exam_sessions SET questions='' WHERE id=?", (eid,))
+    return eid
+
 def test_exam_daily_limit_and_completion(client, monkeypatch):
     import json as _j
     from app import db
     admin = learner(client)
     J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
     finish_prelearn(client)
-    ids = [J(client, "/api/exam/start", {"equipment": "smtv"}).json()["examId"] for _ in range(3)]
+    ids = [new_exam(client) for _ in range(3)]
     r = J(client, "/api/exam/start", {"equipment": "smtv"})
     assert r.status_code == 429 and r.json()["detail"] == "daily_limit"
     assert client.get("/api/course/status").json()["courses"]["smtv"]["todayLeft"] == 0
@@ -189,6 +197,8 @@ def test_admin_can_open_exam_and_sees_course_status(client):
     me = [p for p in people if p["email"] == "agent@vn.example"][0]
     assert me["courses"]["smtv"]["openedByAdmin"] and me["accessUntil"]
     J(admin, f"/api/admin/users/{uid}/exam-unlock", {"equipment": "smtv", "open": False})
+    eid = J(client, "/api/exam/start", {"equipment": "smtv"}).json()["examId"]  # 보던 시험은 다시 잠가도 끝까지 볼 수 있다
+    J(client, "/api/exam/submit", {"examId": eid, "answers": []})
     assert J(client, "/api/exam/start", {"equipment": "smtv"}).json()["detail"] == "prelearn_required"
     acts = [a["action"] for a in admin.get("/api/admin/audit").json()["items"]]
     assert "exam_unlock" in acts and "exam_relock" in acts
@@ -224,8 +234,9 @@ def test_daily_limit_holds_under_parallel_starts(client):
     J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
     finish_prelearn(client)
     with ThreadPoolExecutor(8) as ex:
-        codes = list(ex.map(lambda _: J(client, "/api/exam/start", {"equipment": "smtv"}).status_code, range(8)))
-    assert codes.count(200) == 3 and codes.count(429) == 5, codes
+        ids = {r.json()["examId"] for r in ex.map(lambda _: J(client, "/api/exam/start", {"equipment": "smtv"}), range(8))}
+    assert len(ids) == 1, ids  # 동시에 여러 번 눌러도 시험은 하나, 횟수도 한 번만 준다
+    assert client.get("/api/course/status").json()["courses"]["smtv"]["todayLeft"] == 2
 
 
 def test_off_questions_are_kept_but_not_drawn(client):
@@ -239,7 +250,8 @@ def test_off_questions_are_kept_but_not_drawn(client):
     assert admin.get("/api/admin/learning").json()["examBank"] == bank      # 원문·표시 그대로
     assert admin.get("/api/exam/info").json()["equipment"]["smtv"]["count"] == 1
     for _ in range(5):
-        qs = J(admin, "/api/exam/start", {"equipment": "smtv"}).json()["questions"]
+        st = J(admin, "/api/exam/start", {"equipment": "smtv"}).json(); qs = st["questions"]
+        J(admin, "/api/exam/submit", {"examId": st["examId"], "answers": []})
         assert [q["q"]["ko"] for q in qs] == ["나오는 문항"]
     # 모두 끄면 시험이 열리지 않고, 표시 값은 참/거짓만 받는다
     assert J(admin, "/api/admin/learning/exam-bank", {"value": {"smtv": {"1.1.1": [off]}}}).json()["ok"]
@@ -265,3 +277,43 @@ def test_section_save_keeps_other_sections(client):
     assert J(admin, url, body("1.1.1", [Q(0)], [], "exam")).json()["ok"] and get("examBank")["smtv"] == {"1.1.1": [Q(0)]}
     for bad in (body("9.9.9", [Q()], []), body("1.1.1", [Q(5)], []), body("1.1.1", [Q()], [], "x"), dict(body("1.1.1", [Q()], []), equipment="zz")):
         assert J(admin, url, bad).status_code == 400
+
+def test_exam_resume_after_refresh(client, monkeypatch):
+    import json as _j
+    from app import db
+    admin = learner(client)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    finish_prelearn(client)
+    st = J(client, "/api/exam/start", {"equipment": "smtv"}).json()
+    save = lambda c, p, eid=st["examId"]: J(c, "/api/exam/picks", {"examId": eid, "picks": p})
+    assert save(client, {"0": 2}).json()["ok"] and save(client, {"0": 1, "3": 0}).json()["answered"] == 2
+    t0 = time.time()
+    monkeypatch.setattr(learn.time, "time", lambda: t0 + 600)
+    act = client.get("/api/exam/info").json()["active"]["smtv"]
+    assert act["answered"] == 2 and act["total"] == 20 and 1195 <= act["timeLeftSec"] <= 1200
+    # 새로고침 뒤 다시 시작을 눌러도 같은 문항·같은 답·남은 시간, 횟수는 그대로
+    r = J(client, "/api/exam/start", {"equipment": "smtv"}).json()
+    assert r["examId"] == st["examId"] and r["questions"] == st["questions"] and r["picks"] == {"0": 1, "3": 0} and 1195 <= r["timeLeftSec"] <= 1200
+    assert "answer" not in _j.dumps(r["questions"]) and client.get("/api/course/status").json()["courses"]["smtv"]["todayLeft"] == 2
+    # 남의 시험·이상한 값은 거절
+    other = TestClient(main.app); learner(other, "b@vn.example", "Tran", "B")
+    assert save(other, {"0": 1}).status_code == 404 and other.get("/api/exam/info").json()["active"] == {}
+    for bad in ({"20": 0}, {"-1": 0}, {"0": 9}, {"x": 0}):
+        assert save(client, bad).status_code == 400
+    # 제출 때 화면에 없는 답은 저장해 둔 답으로 채점하고, 낸 뒤에는 바뀌지 않는다
+    right = [it["a"] for it in _j.loads(db.q1("SELECT items FROM exam_sessions WHERE id=?", (st["examId"],))["items"])]
+    save(client, {str(i): a for i, a in enumerate(right)})
+    assert J(client, "/api/exam/submit", {"examId": st["examId"], "answers": [-1] * 20}).json()["score"] == 20
+    save(client, {"0": 5}); assert client.get("/api/exam/info").json()["active"] == {}
+    assert J(client, "/api/exam/start", {"equipment": "smtv"}).json()["examId"] != st["examId"]
+
+def test_exam_not_resumed_after_time_limit(client, monkeypatch):
+    admin = learner(client)
+    J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
+    finish_prelearn(client)
+    t0, day0 = time.time(), learn._kst_day_start()
+    monkeypatch.setattr(learn, "_kst_day_start", lambda: day0)
+    a = J(client, "/api/exam/start", {"equipment": "smtv"}).json()["examId"]
+    monkeypatch.setattr(learn.time, "time", lambda: t0 + 1800 + 61)
+    assert client.get("/api/exam/info").json()["active"] == {} and J(client, "/api/exam/picks", {"examId": a, "picks": {"0": 0}}).status_code == 410
+    assert J(client, "/api/exam/start", {"equipment": "smtv"}).json()["examId"] != a

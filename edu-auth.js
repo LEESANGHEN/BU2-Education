@@ -152,10 +152,15 @@ EDU.refresh=function(){
     EDU.ready=true;
     document.body.classList.toggle('e-in',EDU.ok());
     eduRenderRight();
+    if(typeof shAnswerBadge==='function')shAnswerBadge();
     if(EDU.user&&EDU.user.must_change_pw)eduChangePw();
     var w=EDU._waiters;EDU._waiters=[];w.forEach(function(fn){try{fn(EDU.user);}catch(e){console.error(e);}});
     try{if(typeof window.onEduAuth==='function')window.onEduAuth(EDU.user);}catch(e){console.error(e);}
   });
+};
+/* 답변을 읽은 뒤 메뉴의 새 답변 수만 다시 센다(화면은 다시 그리지 않는다) */
+EDU.refreshAnswers=function(){
+  return eduApi('/api/me').then(function(d){if(!d.user||!EDU.user)return;EDU.user.new_answers=d.user.new_answers;EDU.user.new_answer_id=d.user.new_answer_id;shAnswerBadge();},function(){});
 };
 /* 로그인해야 쓰는 화면: 세션이 없으면 메인으로 보내 로그인 창을 띄운다(서버 nginx 도 같은 일을 한다) */
 EDU.require=function(fn){

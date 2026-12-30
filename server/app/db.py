@@ -120,7 +120,10 @@ _ADD_COLUMNS = {
     "users": [("is_admin", "INTEGER NOT NULL DEFAULT 0"),
               ("exam_unlock", "TEXT NOT NULL DEFAULT ''")],          # 관리자가 필기평가를 바로 열어 준 설비(쉼표 구분)   # 관리자가 화면에서 지정한 관리자(고정 관리자 3명은 코드의 ADMIN_HASHES)
     "inquiries": [("title", "TEXT NOT NULL DEFAULT ''"), ("secret", "INTEGER NOT NULL DEFAULT 1"),
-                  ("answer", "TEXT"), ("answered_at", "TEXT"), ("answered_by", "TEXT"), ("updated_at", "TEXT")],
+                  ("answer", "TEXT"), ("answered_at", "TEXT"), ("answered_by", "TEXT"), ("updated_at", "TEXT"),
+                  ("answer_seen", "INTEGER NOT NULL DEFAULT 1")],        # 0 = 글쓴이가 아직 안 본 새 답변
+    "exam_sessions": [("questions", "TEXT NOT NULL DEFAULT ''"),       # 응시자에게 보낸 문항 그대로(이어 보기용, 정답 없음)
+                      ("picks", "TEXT NOT NULL DEFAULT '{}'")],        # 지금까지 고른 답
 }
 
 def _migrate(c):

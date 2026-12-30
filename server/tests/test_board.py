@@ -73,3 +73,21 @@ def test_board_teams_card_links_to_post(client, monkeypatch):
     card = sent[-1]["attachments"][0]["content"]
     assert card["actions"][0]["url"].endswith(f"/help.html#board/{pid}")
     assert any(f["title"] == "제목" for f in card["body"][1]["facts"])
+
+def test_new_answer_badge(client):
+    a = member("a@vn.example", "Nguyen"); b = member("b@vn.example", "Tran")
+    admin = TestClient(main.app); staff(admin)
+    p1, p2 = post(a).json()["id"], post(a, "두 번째 질문").json()["id"]
+    me = lambda c: (lambda u: (u["new_answers"], u["new_answer_id"]))(c.get("/api/me").json()["user"])
+    ans = lambda i, t: J(admin, f"/api/admin/board/{i}/answer", {"answer": t}).json()["ok"]
+    assert me(a) == (0, None)
+    ans(p1, "답변입니다"); assert me(a) == (1, p1) and me(b) == (0, None)
+    ans(p2, "두 번째 답변"); assert me(a) == (2, None)
+    assert {i["id"]: i["new_answer"] for i in a.get("/api/board").json()["items"]} == {p1: True, p2: True}
+    b.get(f"/api/board/{p1}"); admin.get(f"/api/board/{p1}"); assert me(a) == (2, None)      # 남이 열어 봐도 그대로
+    assert not any(i["new_answer"] for i in b.get("/api/board").json()["items"])
+    assert a.get(f"/api/board/{p1}").json()["new_answer"] is True and me(a) == (1, p2)      # 글쓴이가 열면 지워진다
+    ans(p1, "답변입니다"); assert me(a) == (1, p2)                                            # 같은 글로 다시 저장하면 알리지 않는다
+    ans(p1, "고친 답변"); assert me(a) == (2, None)
+    ans(p2, ""); assert me(a) == (1, p1)                                                      # 답변을 지우면 표시도 없앤다
+    own = post(admin, "관리자 글").json()["id"]; ans(own, "스스로 답변"); assert me(admin) == (0, None)

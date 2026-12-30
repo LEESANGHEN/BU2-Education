@@ -260,6 +260,18 @@ def _pick(bank_eq: dict, n: int) -> list:
         rnd += 1
     return sorted(out, key=lambda x: _cmp_key(x["s"]))
 
+def _active_exam(c, uid: int, eq: str):
+    """아직 내지 않았고 제한 시간이 남은 응시(새로고침·연결 끊김 뒤 이어 본다). 없으면 None"""
+    return c.execute("SELECT * FROM exam_sessions WHERE user_id=? AND equip=? AND result IS NULL AND questions<>'' AND started_at>? "
+                     "ORDER BY started_at DESC LIMIT 1", (uid, eq, time.time() - EXAM_TIME_LIMIT_SEC)).fetchone()
+
+def _time_left(s) -> int:
+    return max(0, int(EXAM_TIME_LIMIT_SEC - (time.time() - s["started_at"])))
+
+def _resume_out(s) -> dict:
+    return {"ok": True, "examId": s["id"], "timeLimitSec": EXAM_TIME_LIMIT_SEC, "timeLeftSec": _time_left(s), "resumed": True,
+            "questions": json.loads(s["questions"]), "picks": json.loads(s["picks"])}
+
 @router.get("/api/exam/info")
 def exam_info(u=Depends(_need_user)):
     bank = get_content("exam_bank")
@@ -268,8 +280,14 @@ def exam_info(u=Depends(_need_user)):
         cnt = sum(len(v) for v in _drawable(secs).values())
         if cnt:
             eq_info[eq] = {"count": cnt, "size": min(EXAM_SIZE, cnt)}
+    active = {}
+    with db.tx() as c:
+        for eq in COURSE_SECTIONS:
+            s = _active_exam(c, u["id"], eq)
+            if s:
+                active[eq] = {"timeLeftSec": _time_left(s), "answered": len(json.loads(s["picks"])), "total": len(json.loads(s["items"]))}
     return {"equipment": eq_info, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "passRatio": PASS_RATIO,
-            "courses": course_status(u), "dailyLimit": EXAM_DAILY_LIMIT}
+            "courses": course_status(u), "dailyLimit": EXAM_DAILY_LIMIT, "active": active}
 
 class ExamStartIn(BaseModel):
     equipment: str
@@ -281,6 +299,10 @@ def exam_start(body: ExamStartIn, u=Depends(_need_user)):
     eq = body.equipment.strip().lower()
     if not EQUIP_RE.match(eq):
         _m().err(400, "invalid_start")
+    with db.tx() as c:  # 보던 시험이 있으면 새로 뽑지 않고 그대로 이어 준다(응시 횟수도 줄지 않는다)
+        s = _active_exam(c, u["id"], eq)
+    if s:
+        return _resume_out(s)
     picked = _pick(get_content("exam_bank").get(eq), EXAM_SIZE)
     if not picked:
         _m().err(404, "no_questions")
@@ -299,13 +321,39 @@ def exam_start(body: ExamStartIn, u=Depends(_need_user)):
     info = {"orgType": _s(body.orgType, 60), "contact": _s(body.contact, 60)}
     with db.tx() as c:
         c.execute("DELETE FROM exam_sessions WHERE started_at < ?", (time.time() - 3 * 86400,))  # 하루 응시 횟수를 세야 해서 사흘 둔다
+        s = _active_exam(c, u["id"], eq)  # 거의 동시에 두 번 눌렀을 때
+        if s:
+            return _resume_out(s)
         # 횟수는 저장과 한 묶음으로 다시 센다(동시에 여러 번 눌러도 한도를 못 넘게)
         if u["kind"] != "internal" and c.execute("SELECT COUNT(*) FROM exam_sessions WHERE user_id=? AND equip=? AND started_at>=?",
                                                  (u["id"], eq, _kst_day_start())).fetchone()[0] >= EXAM_DAILY_LIMIT:
             _m().err(429, "daily_limit")
-        c.execute("INSERT INTO exam_sessions(id,user_id,equip,info,items,started_at) VALUES(?,?,?,?,?,?)",
-                  (exam_id, u["id"], eq, json.dumps(info), json.dumps(items), time.time()))
-    return {"ok": True, "examId": exam_id, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "questions": q_out}
+        c.execute("INSERT INTO exam_sessions(id,user_id,equip,info,items,started_at,questions) VALUES(?,?,?,?,?,?,?)",
+                  (exam_id, u["id"], eq, json.dumps(info), json.dumps(items), time.time(), json.dumps(q_out, ensure_ascii=False)))
+    return {"ok": True, "examId": exam_id, "timeLimitSec": EXAM_TIME_LIMIT_SEC, "timeLeftSec": EXAM_TIME_LIMIT_SEC, "questions": q_out}
+
+class ExamPicksIn(BaseModel):
+    examId: str
+    picks: dict[str, int]
+
+@router.post("/api/exam/picks")
+def exam_picks(body: ExamPicksIn, u=Depends(_need_user)):
+    """고른 답을 고를 때마다 저장한다. 채점은 제출할 때만 하고 맞았는지는 알려 주지 않는다."""
+    with db.tx() as c:
+        s = c.execute("SELECT * FROM exam_sessions WHERE id=? AND user_id=?", (body.examId, u["id"])).fetchone()
+        if not s:
+            _m().err(404, "session_lost")
+        if s["result"]:
+            return {"ok": True}
+        if time.time() - s["started_at"] > EXAM_TIME_LIMIT_SEC + EXAM_GRACE_SEC:
+            return _expired()
+        n, picks = len(json.loads(s["items"])), json.loads(s["picks"])
+        for k, v in body.picks.items():
+            if not re.fullmatch(r"\d{1,2}", k) or int(k) >= n or not 0 <= v <= 5:
+                _m().err(400, "bad_pick")
+            picks[str(int(k))] = v
+        c.execute("UPDATE exam_sessions SET picks=? WHERE id=?", (json.dumps(picks), s["id"]))
+    return {"ok": True, "answered": len(picks)}
 
 class ExamSubmitIn(BaseModel):
     examId: str
@@ -324,10 +372,12 @@ def exam_submit(body: ExamSubmitIn, u=Depends(_need_user)):
         elapsed = round(time.time() - s["started_at"])
         if elapsed > EXAM_TIME_LIMIT_SEC + EXAM_GRACE_SEC:
             return _expired()  # 기록은 남긴다: 지우면 시간을 넘긴 응시가 하루 횟수에서 빠진다
-        items, ans = json.loads(s["items"]), body.answers
+        items, ans, saved = json.loads(s["items"]), body.answers, json.loads(s["picks"])
         score, agg = 0, {}
         for i, it in enumerate(items):
             got = ans[i] if i < len(ans) and isinstance(ans[i], int) and not isinstance(ans[i], bool) else -1
+            if got < 0:
+                got = saved.get(str(i), -1)  # 다른 기기에서 고른 답
             ok = got == it["a"]
             score += ok
             a = agg.setdefault(it["s"], {"code": it["s"], "correct": 0, "total": 0})
