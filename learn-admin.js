@@ -38,7 +38,7 @@ function laCourseRows(){
   (LA.data.people||[]).forEach(function(p){
     var eqs=Object.keys(p.courses||{}).filter(function(eq){var c=p.courses[eq];return c.started||c.examTries||c.openedByAdmin;});
     var d=laDaysLeft(p.accessUntil);
-    if(!eqs.length){if(p.kind==='external'&&LA.eq==='all')rows.push({p:p,eq:null,c:null,d:d,urgent:d!=null&&d>=0&&d<=7});return;}
+    if(!eqs.length){if(!p.admin)rows.push({p:p,eq:null,c:null,d:d,urgent:p.kind==='external'&&d!=null&&d>=0&&d<=7});return;}
     eqs.forEach(function(eq){if(LA.eq!=='all'&&LA.eq!==eq)return;var c=p.courses[eq];
       rows.push({p:p,eq:eq,c:c,d:d,urgent:p.kind==='external'&&!c.completedAt&&d!=null&&d>=0&&d<=7});});
   });
@@ -55,19 +55,20 @@ function laCourseHtml(){
       var p=r.p,c=r.c;
       var who='<td class="who"><b>'+eesc(p.name)+'</b><span>'+eesc(p.org)+' · '+eesc(p.email)+'</span></td>';
       var end=p.accessUntil?eesc(p.accessUntil)+(r.d!=null&&r.d>=0?' <span class="e-badge'+(r.d<=7?' warn':'')+'">'+(r.d===0?'오늘까지':r.d+'일 남음')+'</span>':(r.d!=null&&r.d<0?' <span class="e-badge bad">끝남</span>':'')):'<span style="color:var(--e-tx3)">-</span>';
-      if(!c)return '<tr'+(r.urgent?' class="la-urgent"':'')+'>'+who+'<td colspan="4" style="color:var(--e-tx3)">아직 시작하지 않음</td><td>'+end+'</td><td></td></tr>';
+      if(!c)return '<tr'+(r.urgent?' class="la-urgent"':'')+'>'+who+'<td colspan="4" style="color:var(--e-tx3)">'+(p.kind==='internal'?'<span class="e-badge">직원</span> ':'')+'아직 시작하지 않음</td><td style="font-size:13px">'+end+'</td><td><div class="a-acts">'
+        +Object.keys(p.courses||{}).filter(function(eq){return LA.eq==='all'||LA.eq===eq;}).map(function(eq){return '<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+eq+'\',true)">'+eesc(eq.toUpperCase())+' 평가 바로 열기</button>';}).join('')+'</div></td></tr>';
       var w=c.sections?Math.round(c.submitted/c.sections*100):0;
       var ex=c.examTries?'최고 '+c.best+'% <span style="color:var(--e-tx3);font-size:12px">('+c.examTries+'회)</span>':(c.examOpen?'<span class="e-badge">응시 가능</span>':'<span class="e-badge">잠김</span>');
       if(c.openedByAdmin&&!c.prelearnDone)ex+=' <span class="e-badge pri">담당자가 열어 둠</span>';
       var act='';
-      if(p.kind==='external'&&!c.prelearnDone&&!c.completedAt)act=c.openedByAdmin?'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',false)">평가 다시 잠그기</button>':'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',true)">평가 바로 열기</button>';
+      if(!p.admin&&!c.prelearnDone&&!c.completedAt)act=c.openedByAdmin?'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',false)">평가 다시 잠그기</button>':'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',true)">평가 바로 열기</button>';
       return '<tr'+(r.urgent?' class="la-urgent"':'')+'>'+who+'<td>'+eesc(laEqName(r.eq))+(p.kind==='internal'?' <span class="e-badge">직원</span>':'')+'</td>'
         +'<td><div class="la-bar"><i style="width:'+w+'%"></i></div><span class="la-num">'+c.submitted+'/'+c.sections+'</span></td>'
         +'<td>'+ex+'</td>'
         +'<td>'+(c.completedAt?'<span class="e-badge ok">'+eesc(String(c.completedAt).slice(0,10))+'</span>':'<span style="color:var(--e-tx3)">-</span>')+'</td>'
         +'<td style="font-size:13px">'+end+'</td><td><div class="a-acts">'+act+'</div></td></tr>';
     }).join('')+'</tbody></table>'
-    +'<p class="la-note">필기평가는 사전학습의 모든 섹션 퀴즈를 내면 열립니다(통과 여부와 무관). 외부 교육생은 설비마다 하루 '+(LA.data.dailyLimit||3)+'회까지 볼 수 있고, 합격하면 이수로 바뀝니다. 경력자나 재교육 대상은 「평가 바로 열기」로 사전학습 없이 열어 줄 수 있습니다.</p>';
+    +'<p class="la-note">필기평가는 교육생과 직원 모두 사전학습의 모든 섹션 퀴즈를 내면 열립니다(통과 여부와 무관). 관리자는 바로 볼 수 있습니다. 외부 교육생은 설비마다 하루 '+(LA.data.dailyLimit||3)+'회까지 볼 수 있고, 합격하면 이수로 바뀝니다. 경력자나 재교육 대상은 「평가 바로 열기」로 사전학습 없이 열어 줄 수 있습니다.</p>';
 }
 /* 평가 바로 열기·다시 잠그기: 확인 창 한 번(GitHub 「Change role」 처럼) */
 function laUnlock(uid,eq,on){

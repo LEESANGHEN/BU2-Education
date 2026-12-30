@@ -191,7 +191,8 @@ def _unlocked_set(u) -> set:
 
 def course_status(u, rec=None, results=None) -> dict:
     """설비별 진행: 사전학습 제출·통과 섹션, 필기평가가 열렸는지, 오늘 남은 응시, 최고 점수, 이수일.
-    필기평가는 사전학습 모든 섹션의 퀴즈를 낸 뒤 열린다(통과 여부와 무관). 직원과 관리자가 열어 준 설비는 바로 열린다."""
+    필기평가는 교육생·직원 모두 사전학습 모든 섹션의 퀴즈를 낸 뒤 열린다(통과 여부와 무관).
+    관리자 본인과, 관리자가 열어 준 설비만 바로 열린다. 하루 응시 횟수는 직원에게 두지 않는다."""
     if rec is None:
         r = db.q1("SELECT rec FROM prelearn WHERE user_id=?", (u["id"],))
         rec = json.loads(r["rec"]) if r else {}
@@ -201,7 +202,7 @@ def course_status(u, rec=None, results=None) -> dict:
     started_today = {}
     for r in db.q("SELECT equip, COUNT(*) n FROM exam_sessions WHERE user_id=? AND started_at>=? GROUP BY equip", (u["id"], day0)):
         started_today[r["equip"]] = r["n"]
-    staff, opened = u["kind"] == "internal", _unlocked_set(u)
+    staff, admin, opened = u["kind"] == "internal", _m().public_user(u)["admin"], _unlocked_set(u)
     out = {}
     for eq, codes in COURSE_SECTIONS.items():
         prog = ((rec.get("courses") or {}).get(eq) or {}).get("progress") or {}
@@ -212,7 +213,7 @@ def course_status(u, rec=None, results=None) -> dict:
         used = started_today.get(eq, 0)
         out[eq] = {"sections": len(codes), "submitted": sub, "passed": passed,
                    "prelearnDone": sub == len(codes), "started": bool(prog),
-                   "examOpen": staff or eq in opened or sub == len(codes), "openedByAdmin": eq in opened,
+                   "examOpen": admin or eq in opened or sub == len(codes), "openedByAdmin": eq in opened,
                    "examTries": len(mine), "best": max((x.get("pct", 0) for x in mine), default=None),
                    "todayLeft": None if staff else max(0, EXAM_DAILY_LIMIT - used),
                    "completedAt": _kst_date(first_pass.get("submittedAt")) if first_pass else None}
@@ -411,16 +412,17 @@ def admin_learning(a=Depends(_need_admin)):
         rec.update({"name": r["name"], "org": r["org"], "email": r["email"]})
         recs.append(rec)
     exams = [json.loads(r["doc"]) for r in db.q("SELECT doc FROM exam_results ORDER BY submitted_at DESC LIMIT 5000")]
-    # 과정 현황: 교육생(외부)·직원 중 사전학습이나 평가 기록이 있거나 승인된 외부 교육생 한 명당 설비별 상태
+    # 과정 현황: 승인된 교육생과 직원 한 명당(관리자는 기록이 있을 때만) 설비별 상태
     people = []
     by_user = {}
     for r in db.q("SELECT user_id, doc FROM exam_results WHERE user_id IS NOT NULL ORDER BY submitted_at"):
         by_user.setdefault(r["user_id"], []).append(json.loads(r["doc"]))
     recs_by_user = {r["user_id"]: json.loads(r["rec"]) for r in db.q("SELECT user_id, rec FROM prelearn")}
     for u in db.q("SELECT * FROM users WHERE status='approved' ORDER BY id"):
-        if u["kind"] == "internal" and u["id"] not in recs_by_user and u["id"] not in by_user:
+        admin = _m().public_user(u)["admin"]
+        if admin and u["id"] not in recs_by_user and u["id"] not in by_user:
             continue
-        people.append({"id": u["id"], "name": u["name"], "org": u["org"], "email": u["email"], "kind": u["kind"],
+        people.append({"id": u["id"], "name": u["name"], "org": u["org"], "email": u["email"], "kind": u["kind"], "admin": admin,
                        "accessUntil": u["access_until"], "lastActivityAt": (recs_by_user.get(u["id"]) or {}).get("lastActivityAt"),
                        "courses": course_status(u, recs_by_user.get(u["id"], {}), by_user.get(u["id"], []))})
     return {"records": recs, "examResults": exams, "people": people, "dailyLimit": EXAM_DAILY_LIMIT,

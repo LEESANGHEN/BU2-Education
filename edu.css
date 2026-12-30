@@ -771,3 +771,4 @@ a.pl-toc-exam:hover{border-color:var(--e-pri)}
 .ex-save{font-size:12px;color:var(--e-tx2);min-height:18px}
 .ex-save.bad{color:#d92d20;font-weight:600}
 .hb-tag.new{background:#d92d20;color:#fff;font-weight:700}
+.a-table .e-badge{white-space:nowrap}

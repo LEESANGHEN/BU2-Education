@@ -174,12 +174,21 @@ def test_exam_daily_limit_and_completion(client, monkeypatch):
     monkeypatch.setattr(learn, "_kst_day_start", lambda: t0 + 1)
     assert client.get("/api/course/status").json()["courses"]["smtv"]["todayLeft"] == 3
 
-def test_staff_has_no_lock_or_limit(client):
+def test_staff_needs_prelearn_too_but_no_daily_limit(client):
     admin = TestClient(main.app); staff(admin)
     J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
     kim = TestClient(main.app); staff(kim, "kim@intekplus.com")
     st = kim.get("/api/course/status").json()["courses"]["smtv"]
-    assert st["examOpen"] and st["todayLeft"] is None
+    assert not st["examOpen"] and st["todayLeft"] is None
+    assert J(kim, "/api/exam/start", {"equipment": "smtv"}).json()["detail"] == "prelearn_required"
+    # 관리자 화면에는 아직 시작하지 않은 직원도 보이고(관리자는 빼고), 담당자가 바로 열어 줄 수 있다
+    people = admin.get("/api/admin/learning").json()["people"]
+    assert [(p["email"], p["admin"]) for p in people] == [("kim@intekplus.com", False)]
+    J(admin, f"/api/admin/users/{people[0]['id']}/exam-unlock", {"equipment": "nbga", "open": True})
+    c = kim.get("/api/course/status").json()["courses"]; assert c["nbga"]["examOpen"] and not c["smtv"]["examOpen"]
+    assert admin.get("/api/course/status").json()["courses"]["smtv"]["examOpen"]  # 관리자는 점검용으로 바로 열림
+    finish_prelearn(kim, passed=False)
+    assert kim.get("/api/course/status").json()["courses"]["smtv"]["examOpen"]
     for _ in range(4):
         assert J(kim, "/api/exam/start", {"equipment": "smtv"}).status_code == 200
 
