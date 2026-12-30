@@ -22,7 +22,7 @@ ko:{
     ['자료를 볼 수 있는 기간이 있나요?','외부 교육생은 승인할 때 교육 담당자가 정한 교육 기간 동안만 자료를 볼 수 있습니다. 기간이 끝나면 자료가 열리지 않습니다. 기간 연장은 교육 담당자에게 문의해 주세요.'],
     ['자료를 내려받거나 인쇄할 수 있나요?','아니요. 모든 자료는 화면에서 열람만 할 수 있습니다. 내려받기, 인쇄, 외부 공유는 할 수 없습니다.'],
     ['언어는 어떻게 바꾸나요?','화면 오른쪽 위 언어 선택에서 한국어, English, 中文(简体), 中文(繁體), 日本語, Tiếng Việt 중에 고르면 됩니다. 기초 교육 자료는 여러 언어 슬라이드와 영상 자막이 있고, 설비 자료와 매뉴얼은 한국어 원본만 있습니다.'],
-    ['사전학습은 누가, 어떻게 하나요?','사전학습은 L1 교육 대상자가 본사 방문 전에 온라인으로 합니다. 모든 섹션의 퀴즈에서 80% 이상 정답을 맞혀야 이수로 인정됩니다. 일부 섹션을 통과하지 못하면 방문 중 L1부터 교육이 진행됩니다.'],
+    ['사전학습은 누가, 어떻게 하나요?','사전학습은 L1 교육 대상자가 본사 방문 전에 온라인으로 합니다. 모든 섹션의 퀴즈를 내고 전체 정답률이 60% 이상이면 필기평가를 볼 수 있습니다. 60%에 못 미치면 복습이 필요한 섹션의 슬라이드를 다시 보고 횟수 제한 없이 다시 풀 수 있습니다.'],
     ['필기평가는 어떻게 보나요?','방문 당일 현장 PC에서 감독 아래 응시합니다. 문제은행에서 20문항이 무작위로 나오고 제한 시간은 30분이며, 80% 이상 정답이면 합격입니다. 공정한 평가를 위해 문항별 정답은 공개하지 않습니다.'],
     ['이수증은 언제 받나요?','단계별 평가를 통과하고 승인이 끝난 단계만 이수증이 발급됩니다. L1과 L2는 교육담당자, 파트장, 그룹장이 승인하고, L3는 심사위원 승인이 더해집니다. 이수증은 인쇄하거나 PDF로 저장할 수 있습니다.']
   ]},
@@ -43,7 +43,7 @@ en:{
     ['Is there a viewing period?','External trainees can view materials only during the training period set by the coordinator at approval. After it ends, materials no longer open. Contact the training coordinator to extend it.'],
     ['Can I download or print materials?','No. All materials can only be viewed on screen. Downloading, printing, and sharing outside are not allowed.'],
     ['How do I change the language?','Use the language menu at the top right: 한국어, English, 中文(简体), 中文(繁體), 日本語, Tiếng Việt. Basic training materials have slides and video subtitles in several languages; equipment documents and manuals are available in the original Korean only.'],
-    ['Who takes pre-learning, and how?','Pre-learning is for L1 trainees, online, before visiting headquarters. You complete it by answering at least 80% correctly in every section quiz. If some sections are not passed, training starts from L1 during your visit.'],
+    ['Who takes pre-learning, and how?','Pre-learning is for L1 trainees, online, before visiting headquarters. Submit every section quiz and get at least 60% correct overall to take the written exam. Below 60%, review the slides of the sections you missed and retake those quizzes as many times as you need.'],
     ['How does the written exam work?','You take it on a site PC under supervision on the day of your visit. 20 questions are drawn at random from the question bank, the time limit is 30 minutes, and 80% or more correct is a pass. Answers to individual questions are not disclosed, to keep the assessment fair.'],
     ['When do I receive a certificate?','A certificate is issued only for a level whose assessment you passed and whose approval is complete. L1 and L2 are approved by the training coordinator, part leader, and group leader; L3 also needs committee approval. You can print the certificate or save it as PDF.']
   ]},
@@ -64,7 +64,7 @@ en:{
     ['查看资料有期限吗？','外部学员只能在审批时培训负责人设定的培训期间内查看资料。期间结束后无法打开资料。如需延长请联系培训负责人。'],
     ['可以下载或打印资料吗？','不可以。所有资料只能在画面上查看，不能下载、打印或对外分享。'],
     ['如何切换语言？','在右上角语言菜单中选择 한국어、English、中文(简体)、中文(繁體)、日本語、Tiếng Việt。基础培训资料提供多语言幻灯片和视频字幕，设备资料和手册只有韩文原版。'],
-    ['谁参加预学习？如何进行？','预学习面向 L1 培训对象，在访问总部前在线进行。所有章节测验正确率达到80%以上才算完成。若部分章节未通过，访问期间将从 L1 开始培训。'],
+    ['谁参加预学习？如何进行？','预学习面向 L1 培训对象，在访问总部前在线进行。提交所有小节的测验，且总正确率达到60%以上，即可参加笔试。未达到60%时，可重新查看需要复习的小节并再次作答，次数不限。'],
     ['笔试如何进行？','访问当天在现场电脑上于监督下参加。从题库随机抽取20题，限时30分钟，正确率80%以上为合格。为保证公平，不公开每题答案。'],
     ['什么时候可以拿到证书？','只有通过评估且审批完成的阶段才会颁发证书。L1 和 L2 由培训负责人、部长、组长审批，L3 还需评审委员审批。证书可以打印或保存为 PDF。']
   ]},
@@ -85,7 +85,7 @@ en:{
     ['查看資料有期限嗎？','外部學員只能在核准時教育負責人設定的教育期間內查看資料。期間結束後無法開啟資料。如需延長請聯絡教育負責人。'],
     ['可以下載或列印資料嗎？','不可以。所有資料只能在畫面上查看，不能下載、列印或對外分享。'],
     ['如何切換語言？','在右上角語言選單中選擇 한국어、English、中文(简体)、中文(繁體)、日本語、Tiếng Việt。基礎教育資料提供多語言投影片和影片字幕，設備資料和手冊只有韓文原版。'],
-    ['誰參加事前學習？如何進行？','事前學習以 L1 教育對象為主，在拜訪總部前於線上進行。所有章節測驗正確率達80%以上才算完成。若部分章節未通過，拜訪期間將從 L1 開始教育。'],
+    ['誰參加事前學習？如何進行？','事前學習以 L1 教育對象為主，在拜訪總部前於線上進行。提交所有小節的測驗，且總正確率達60%以上，即可參加筆試。未達60%時，可重新查看需要複習的小節並再次作答，次數不限。'],
     ['筆試如何進行？','拜訪當天在現場電腦上於監督下應試。從題庫隨機抽出20題，限時30分鐘，正確率80%以上為合格。為維持公平，不公開每題答案。'],
     ['什麼時候可以拿到證書？','只有通過評估且核准完成的階段才會發證。L1 和 L2 由教育負責人、部長、組長核准，L3 另需評審委員核准。證書可以列印或儲存為 PDF。']
   ]},
@@ -106,7 +106,7 @@ ja:{
     ['資料を閲覧できる期間はありますか？','外部の受講者は、承認時に教育担当者が決めた教育期間中のみ資料を閲覧できます。期間が終わると資料は開けません。延長は教育担当者にお問い合わせください。'],
     ['資料をダウンロード・印刷できますか？','いいえ。すべての資料は画面上での閲覧のみです。ダウンロード、印刷、外部共有はできません。'],
     ['言語はどう切り替えますか？','画面右上の言語メニューで 한국어、English、中文(简体)、中文(繁體)、日本語、Tiếng Việt から選びます。基礎教育資料は複数言語のスライドと動画字幕があり、設備資料とマニュアルは韓国語の原本のみです。'],
-    ['事前学習は誰が、どのように行いますか？','事前学習は L1 の受講者が本社訪問前にオンラインで行います。すべてのセクションのクイズで80%以上正解すると修了と認められます。一部のセクションが未合格の場合、訪問中に L1 から教育を行います。'],
+    ['事前学習は誰が、どのように行いますか？','事前学習は L1 の受講者が本社訪問前にオンラインで行います。すべてのセクションのクイズを提出し、全体の正答率が60%以上になると筆記試験を受けられます。60%に届かない場合は、復習が必要なセクションのスライドを見直し、何度でも受け直せます。'],
     ['筆記試験はどのように受けますか？','訪問当日に現場の PC で監督のもと受験します。問題バンクから20問がランダムに出題され、制限時間は30分、80%以上正解で合格です。公正な評価のため、各問の正解は公開しません。'],
     ['修了証はいつもらえますか？','評価に合格し承認が完了したレベルのみ修了証が発行されます。L1 と L2 は教育担当者、パート長、グループ長が承認し、L3 は審査委員の承認が加わります。修了証は印刷または PDF 保存ができます。']
   ]},
@@ -127,7 +127,7 @@ vi:{
     ['Có thời hạn xem tài liệu không?','Học viên bên ngoài chỉ xem được tài liệu trong thời gian đào tạo do người phụ trách đặt khi phê duyệt. Hết thời gian, tài liệu sẽ không mở được. Muốn gia hạn, hãy liên hệ người phụ trách đào tạo.'],
     ['Có tải xuống hoặc in tài liệu được không?','Không. Mọi tài liệu chỉ xem trên màn hình. Không thể tải xuống, in hay chia sẻ ra ngoài.'],
     ['Đổi ngôn ngữ như thế nào?','Dùng menu ngôn ngữ ở góc trên bên phải: 한국어, English, 中文(简体), 中文(繁體), 日本語, Tiếng Việt. Tài liệu đào tạo cơ bản có slide và phụ đề video nhiều ngôn ngữ; tài liệu thiết bị và sổ tay chỉ có bản gốc tiếng Hàn.'],
-    ['Ai học trước và học như thế nào?','Học trước dành cho học viên L1, học trực tuyến trước khi đến trụ sở. Bạn hoàn thành khi trả lời đúng từ 80% trở lên ở bài kiểm tra của mọi phần. Nếu chưa đạt một số phần, khi đến trụ sở bạn sẽ học từ L1.'],
+    ['Ai học trước và học như thế nào?','Học trước dành cho học viên L1, học trực tuyến trước khi đến trụ sở. Nộp hết bài kiểm tra của các phần và đúng từ 60% tính chung thì được làm bài thi viết. Nếu dưới 60%, bạn xem lại slide của phần cần ôn và làm lại, không giới hạn số lần.'],
     ['Thi viết diễn ra thế nào?','Bạn thi trên máy tính tại chỗ dưới sự giám sát vào ngày đến trụ sở. 20 câu được chọn ngẫu nhiên từ ngân hàng câu hỏi, thời gian 30 phút, đúng từ 80% trở lên là đạt. Để đảm bảo công bằng, đáp án từng câu không được công bố.'],
     ['Khi nào tôi nhận chứng nhận?','Chứng nhận chỉ được cấp cho cấp độ đã đạt đánh giá và đã hoàn tất phê duyệt. L1 và L2 do người phụ trách đào tạo, trưởng bộ phận và trưởng nhóm phê duyệt; L3 cần thêm phê duyệt của hội đồng. Bạn có thể in chứng nhận hoặc lưu thành PDF.']
   ]}

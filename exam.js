@@ -111,8 +111,8 @@ function renderGate(){
   if(cs&&!cs.examOpen){
     root.innerHTML='<div class="apf-card pl-gate"><button class="e-link pl-back" onclick="examBackToCourse()">← '+esc(pt('goCourseBtn'))+'</button>'
       +'<h1>'+esc(equipmentName(EX.equip,langKey()))+' '+esc(pt('examGateTitle'))+'</h1>'
-      +'<div class="ex-lock" id="ex_lock"><b>'+esc(pt('examLocked'))+'</b><span>'+esc(pt('lockedMsg'))+'</span><span>'+esc(fmtEx(pt('lockedProgress'),cs.submitted,cs.sections))+'</span></div>'
-      +'<a class="apf-submit" style="display:block;text-align:center;text-decoration:none" href="prelearn.html?eq='+encodeURIComponent(EX.equip)+'">'+esc(pt('goPrelearnBtn'))+'</a></div>';
+      +'<div class="ex-lock" id="ex_lock"><b>'+esc(pt('examLocked'))+'</b><span>'+esc(pt('lockedMsg'))+'</span><span>'+esc(cs.submitted<cs.sections?fmtEx(pt('lockedProgress'),cs.submitted,cs.sections):fmtEx(pt('preNeed'),cs.prePct,cs.need))+'</span></div>'
+      +'<a class="apf-submit" style="display:block;text-align:center;text-decoration:none" href="prelearn.html?eq='+encodeURIComponent(EX.equip)+'">'+esc(pt(cs.submitted<cs.sections?'goPrelearnBtn':'preRetryBtn'))+'</a></div>';
     return;
   }
   if(cs&&cs.todayLeft===0){

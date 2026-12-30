@@ -6,7 +6,7 @@
 // 진도·퀴즈 결과는 교육센터 서버(/api/prelearn)에 로그인한 계정 기준으로 저장한다(예전 Google Sheet 는 쓰지 않는다).
 var PL_ID_KEY='prelearn_id';
 var PASS_RATIO=0.8;   // 섹션별 퀴즈 통과 기준 (80% 이상 정답)
-var MAX_ATTEMPTS=3;   // 섹션 퀴즈 응시 횟수(첫 응시 포함). 재응시는 슬라이드를 끝까지 다시 본 뒤에만(서버도 같은 규칙)
+var PRE_PASS_PCT=60;  // 모든 섹션을 내고 전체 정답률이 이 이상이면 필기평가가 열린다(서버와 같은 값). 재응시는 횟수 제한 없이, 슬라이드를 끝까지 다시 본 뒤에만
 
 var COURSE_DATA={
   smtv:{chapters:(typeof PRELEARN_CHAPTERS_SMTV!=='undefined')?PRELEARN_CHAPTERS_SMTV:null,quiz:(typeof PRELEARN_QUIZ_SMTV!=='undefined')?PRELEARN_QUIZ_SMTV:null},
@@ -120,10 +120,13 @@ function secsOf(eq){
 }
 function equipState(eq){
   var secs=secsOf(eq),c=PL.record&&PL.record.courses&&PL.record.courses[eq];
-  var prog=(c&&c.progress)||{},passed=0,sub=0,next=null;
-  secs.forEach(function(s){var p=prog[s.code];if(p){sub++;if(p.passed)passed++;}else if(!next)next=s;});
+  var prog=(c&&c.progress)||{},passed=0,sub=0,next=null,cor=0,tot=0;
+  secs.forEach(function(s){var p=prog[s.code];if(p){sub++;if(p.passed)passed++;cor+=p.quizScore||0;tot+=p.quizTotal||0;}else if(!next)next=s;});
   var last=c&&c.last&&secs.filter(function(s){return s.code===c.last.code&&!prog[s.code];})[0];
-  return {started:!!c,total:secs.length,passed:passed,submitted:sub,done:secs.length>0&&sub===secs.length,
+  var all=secs.length>0&&sub===secs.length;
+  // done: 퀴즈를 모두 냈음, ok: 정답률까지 넘어 필기평가가 열림, need: 더 맞혀야 할 문항 수
+  return {started:!!c,total:secs.length,passed:passed,submitted:sub,done:all,ok:all&&tot>0&&cor*100>=PRE_PASS_PCT*tot,
+    correct:cor,quizTotal:tot,qPct:tot?Math.floor(cor*100/tot):0,need:Math.max(0,Math.ceil(PRE_PASS_PCT*tot/100)-cor),
     pct:secs.length?Math.round(passed/secs.length*100):0,next:last||next};
 }
 
@@ -132,7 +135,8 @@ var CS=null;
 function loadCourseStatus(cb){eduApi('/api/course/status').then(function(d){CS=d;},function(){}).then(function(){if(cb)cb();});}
 function csOf(eq){return (CS&&CS.courses&&CS.courses[eq])||null;}
 /* 이 화면에서 마지막 퀴즈를 내면 서버 상태를 다시 받기 전에도 바로 열린 것으로 보인다(서버도 같은 규칙) */
-function examOpen(eq){var c=csOf(eq);return !!(c&&c.examOpen)||equipState(eq).done;}
+function examOpen(eq){var c=csOf(eq);return !!(c&&c.examOpen)||equipState(eq).ok;}
+function preNeedTx(s){return fmt(pt('preNeed'),s.qPct,s.need);}
 function daysLeftHtml(){
   if(!CS||!CS.accessUntil)return '';
   var t=new Date();t.setHours(0,0,0,0);var u=new Date(CS.accessUntil+'T00:00:00');
@@ -143,8 +147,8 @@ function examHref(eq){return 'exam.html?eq='+encodeURIComponent(eq);}
 /* 설비 카드의 세 단계: 사전학습 → 필기평가 → 이수 (Coursera 과정 카드처럼 지금 단계와 다음 할 일 하나) */
 function courseSteps(eq){
   var s=equipState(eq),c=csOf(eq),open=examOpen(eq),done=c&&c.completedAt;
-  var pre='<li class="'+(s.done?'ok':s.started?'cur':'')+'"><i></i><b>'+esc(pt('stepPre'))+'</b><span>'+esc(fmt(pt('secOf'),s.submitted,s.total))+'</span></li>';
-  var exTx=done?fmt(pt('examBest'),c.best):(open?(c&&c.best!=null?fmt(pt('examBest'),c.best):pt('examReady')):pt('examLocked'));
+  var pre='<li class="'+(s.ok?'ok':s.started?'cur':'')+'"><i></i><b>'+esc(pt('stepPre'))+'</b><span>'+esc(fmt(pt('secOf'),s.submitted,s.total))+'</span></li>';
+  var exTx=done?fmt(pt('examBest'),c.best):(open?(c&&c.best!=null?fmt(pt('examBest'),c.best):pt('examReady')):s.done?preNeedTx(s):pt('examLocked'));
   var ex='<li class="'+(done?'ok':open?'cur':'lock')+'"><i></i><b>'+esc(pt('stepExam'))+'</b><span>'+esc(exTx)+'</span></li>';
   var fin='<li class="'+(done?'ok':'')+'"><i></i><b>'+esc(pt('stepDone'))+'</b><span>'+esc(done?fmt(pt('doneOn'),String(c.completedAt).slice(0,10)):pt('notYet'))+'</span></li>';
   return '<ol class="pl-steps">'+pre+ex+fin+'</ol>';
@@ -153,6 +157,7 @@ function courseCta(eq){
   var s=equipState(eq),c=csOf(eq),open=examOpen(eq),done=c&&c.completedAt;
   if(done)return '<button class="e-btn" onclick="enterEquip(\''+eq+'\')">'+esc(pt(s.done?'reviewResultBtn':s.started?'resumeBtn':'startNewBtn'))+'</button>'; // 사전학습을 건너뛰고 합격했으면 볼 결과가 없다
   if(s.done&&open)return '<a class="e-btn pri" href="'+examHref(eq)+'">'+esc(pt('nextExamBtn'))+' →</a><button class="e-btn" onclick="enterEquip(\''+eq+'\')">'+esc(pt('reviewResultBtn'))+'</button>';
+  if(s.done)return '<button class="e-btn pri" onclick="enterEquip(\''+eq+'\')">'+esc(pt('preRetryBtn'))+' →</button>';
   var main=s.started?'<button class="e-btn pri" onclick="enterEquip(\''+eq+'\')">'+esc(pt('resumeBtn'))+' →</button>'
     :'<button class="e-btn pri" onclick="pickEquipment(\''+eq+'\')">'+esc(pt('startNewBtn'))+' →</button>';
   return main+(open?'<a class="e-btn" href="'+examHref(eq)+'">'+esc(pt('nextExamBtn'))+'</a>':'');
@@ -303,7 +308,8 @@ function reconcileFromServer(rec){
     var lc=PL.record.courses[eq];
     if(sc.startedAt)lc.startedAt=sc.startedAt;
     if(sc.completedAt&&!lc.completedAt)lc.completedAt=sc.completedAt;
-    Object.keys(sc.progress||{}).forEach(function(code){lc.progress[code]=sc.progress[code];});
+    // 보내는 사이에 새로 낸 결과가 있으면(_savePending) 덮지 않는다. 곧이어 보내는 저장의 응답으로 맞춘다
+    Object.keys(sc.progress||{}).forEach(function(code){if(!_savePending||!lc.progress[code])lc.progress[code]=sc.progress[code];});
   });
 }
 function doSaveProgress(attempt){
@@ -367,7 +373,7 @@ function resumePosition(){
   }
   PL.mode='done';
 }
-function canRetake(p){return p&&!p.passed&&(p.attempts||1)<MAX_ATTEMPTS;}
+function canRetake(p){return p&&!p.passed;}
 
 /* ── 뷰어 ── */
 function curChapter(){return chapters()[PL.ci];}
@@ -396,7 +402,7 @@ function shell(mainHtml){
 /* 목차 마지막 단계: 필기평가. 사전학습을 다 내기 전에는 잠겨 있고 남은 섹션 수를 보여 준다 */
 function tocExam(){
   var s=equipState(PL.equip),c=csOf(PL.equip),open=examOpen(PL.equip),done=c&&c.completedAt;
-  var sub=done?fmt(pt('doneOn'),String(c.completedAt).slice(0,10)):open?pt('examReady'):fmt(pt('lockedProgress'),s.submitted,s.total);
+  var sub=done?fmt(pt('doneOn'),String(c.completedAt).slice(0,10)):open?pt('examReady'):s.done?preNeedTx(s):fmt(pt('lockedProgress'),s.submitted,s.total);
   var ic=done?'<span class="pl-ic ok">✓</span>':open?'<span class="pl-ic cur"></span>':'<span class="pl-ic lock" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 7V5.5a2.5 2.5 0 015 0V7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>';
   var inner=ic+'<span class="pl-sec-t"><b>'+esc(pt('stepExam'))+'</b><span class="pl-sub">'+esc(sub)+'</span></span>';
   return open?'<a class="pl-toc-exam" href="'+examHref(PL.equip)+'">'+inner+'</a>':'<div class="pl-toc-exam lock" title="'+esc(pt('examLocked'))+'">'+inner+'</div>';
@@ -484,6 +490,7 @@ function advanceSection(){
   saveProgress();
   renderViewer();
 }
+function plShowDone(){PL.mode='done';renderViewer();window.scrollTo(0,0);}
 function plRetake(ci,si){PL.ci=ci;PL.si=si;PL.li=0;PL.mode='slide';PL.open[ci]=true;renderViewer();plToast(pt('retakeHint'));}
 
 /* 키보드 ← → 로 슬라이드 넘기기(입력칸·모달이 열려 있으면 무시) */
@@ -512,7 +519,8 @@ function qzKey(code,att){return 'pl_qz|'+(PL.record&&PL.record.id)+'|'+PL.equip+
 function renderQuiz(){
   var sec=curSection(),p=courseProgress()[sec.code];
   var fresh=!p||(canRetake(p)&&p.rv);
-  if(!fresh){PL.qz={code:sec.code,attempt:p.attempts||1,qs:pickSectionQuiz(quizPoolFor(PL.equip,sec.code),sec,p.attempts||1),picks:p.picks||{},checked:{},final:true};}
+  if(!fresh&&PL.qz&&PL.qz.code===sec.code&&PL.qz.just){} // 방금 낸 응시는 그 답 그대로 보여 준다(기록은 더 높은 점수일 수 있다)
+  else if(!fresh){var at=p.at||p.attempts||1;PL.qz={code:sec.code,attempt:at,qs:pickSectionQuiz(quizPoolFor(PL.equip,sec.code),sec,at),picks:p.picks||{},checked:{},final:true};}
   else if(!PL.qz||PL.qz.code!==sec.code||PL.qz.final){
     var att=p?(p.attempts||1)+1:1,saved=null;
     try{saved=JSON.parse(lsGet(qzKey(sec.code,att))||'null');}catch(e){}
@@ -554,57 +562,55 @@ function finishQuiz(){
   var qz=PL.qz,sec=curSection(),correct=0,picks={};
   qz.qs.forEach(function(q,qi){picks[qi]=qz.picks[qi];if(qz.picks[qi]===q.answer)correct++;});
   var passed=qz.qs.length>0&&(correct/qz.qs.length)>=PASS_RATIO;
-  courseProgress()[sec.code]={viewed:true,quizScore:correct,quizTotal:qz.qs.length,passed:passed,attempts:qz.attempt,picks:picks,rv:false};
+  var old=courseProgress()[sec.code],now={viewed:true,quizScore:correct,quizTotal:qz.qs.length,passed:passed,attempts:qz.attempt,at:qz.attempt,picks:picks,rv:false};
+  if(old&&correct*old.quizTotal<old.quizScore*qz.qs.length){ // 가장 높은 점수를 남긴다(서버도 같은 규칙)
+    now.quizScore=old.quizScore;now.quizTotal=old.quizTotal;now.picks=old.picks;now.at=old.at||old.attempts||1;
+  }
+  courseProgress()[sec.code]=now;
   // 이 제출로 모든 섹션 퀴즈가 끝났다면 완료 시각을 바로 기록한다(마지막 "다음"을 누르기 전에 창을 닫아도 완료로 남게)
   if(allSections().every(function(s){return courseProgress()[s.code];})&&!PL.record.courses[PL.equip].completedAt){
     PL.record.courses[PL.equip].completedAt=new Date().toISOString();
   }
   lsDel(qzKey(qz.code,qz.attempt));
-  qz.final=true;
+  qz.final=true;qz.just={score:correct,total:qz.qs.length};
   saveProgress();
   renderQuiz();
   var r=document.querySelector('.pl-result');if(r&&r.scrollIntoView)r.scrollIntoView({behavior:'smooth',block:'center'});
 }
 function resultPanel(sec,p){
   if(!p)return '';
-  var left=MAX_ATTEMPTS-(p.attempts||1),btns='',msg;
-  var back='<button class="e-btn" onclick="plRetake('+PL.ci+','+PL.si+')">'+esc(pt('reviewSlidesBtn'))+'</button>';
-  var next='<button class="e-btn'+(p.passed||left<=0?' pri':'')+'" onclick="advanceSection()">'+esc(pt('nextSecLbl'))+' →</button>';
-  if(p.passed){msg=fmt(pt('resPass'),p.quizScore,p.quizTotal);btns=back+next;}
-  else if(left>0){msg=fmt(pt('resFail'),p.quizScore,p.quizTotal,Math.round(PASS_RATIO*100))+' '+fmt(pt('retryLeft'),left);
-    btns='<button class="e-btn pri" onclick="plRetake('+PL.ci+','+PL.si+')">'+esc(pt('retakeBtn'))+'</button>'+next;}
-  else{msg=fmt(pt('resFail'),p.quizScore,p.quizTotal,Math.round(PASS_RATIO*100))+' '+pt('retryNone');btns=back+next;}
+  var s=equipState(PL.equip),j=PL.qz.just||{score:p.quizScore,total:p.quizTotal},msg;
+  var btn=function(pri,fn,k){return '<button class="e-btn'+(pri?' pri':'')+'" onclick="'+fn+'">'+esc(pt(k))+'</button>';};
+  var here=PL.ci+','+PL.si;
+  // 섹션을 모두 낸 뒤의 재응시면 다음 섹션이 아니라 전체 결과로 보낸다
+  var next=s.done?btn(p.passed||s.ok,'plShowDone()','goResultBtn'):btn(p.passed,'advanceSection()','nextSecLbl');
+  var btns;
+  if(p.passed){msg=fmt(pt('resPass'),p.quizScore,p.quizTotal);btns=btn(false,'plRetake('+here+')','reviewSlidesBtn')+next;}
+  else{
+    msg=fmt(pt('resFail'),j.score,j.total)+' '+(j.score<p.quizScore?fmt(pt('bestKept'),p.quizScore,p.quizTotal)+' ':'')+pt('retryAny');
+    btns=btn(!(s.done&&s.ok),'plRetake('+here+')','retakeBtn')+next;
+  }
+  if(s.done)msg+=' '+(s.ok?pt('allPassedMsg'):preNeedTx(s)+(/[。]$/.test(pt('retryAny'))?'。':'.'));
   return '<div class="pl-result '+(p.passed?'ok':'bad')+'"><b>'+esc(pt(p.passed?'stPassed':'stFailed'))+'</b><p>'+esc(msg)+'</p><div class="pl-result-ft">'+btns+'</div></div>';
-}
-
-/* 코스 전체(모든 섹션)의 퀴즈 문항 합산 점수/정답률 — "인증기준 충족" 여부(80% 이상)에 쓰인다 */
-function courseQuizStats(){
-  var correct=0,total=0;
-  allSections().forEach(function(s){
-    var p=courseProgress()[s.code];
-    if(p){correct+=(p.quizScore||0);total+=(p.quizTotal||0);}
-  });
-  return {correct:correct,total:total,pct:total?Math.round(correct/total*100):0};
 }
 
 /* ── 완료 화면 + 다음 단계 ── */
 function renderDone(){
   var root=document.getElementById('plRoot');
-  var secs=allSections(),stats=courseQuizStats();
-  var allPassed=stats.total>0&&stats.pct>=80,pc=passedCount();
+  var secs=allSections(),st=equipState(PL.equip),open=examOpen(PL.equip);
   var rows=secs.map(function(s){
     var sec=sectionAt(s.ci,s.si),p=courseProgress()[sec.code];
-    var act=canRetake(p)?'<button class="e-btn sm" onclick="plRetake('+s.ci+','+s.si+')">'+esc(pt('retakeBtn'))+'</button>':'';
+    var act=canRetake(p)?'<button class="e-btn sm'+(st.ok?'':' pri')+'" onclick="plRetake('+s.ci+','+s.si+')">'+esc(pt('retakeBtn'))+'</button>':'';
     return '<tr><td class="c">'+esc(sec.code)+'</td><td>'+esc(tx(sec.title))+'</td><td class="c">'+(p?(Number(p.quizScore)+'/'+Number(p.quizTotal)):'-')+'</td>'
       +'<td class="c">'+(p?Number(p.attempts||1):'-')+'</td><td class="c">'+(p&&p.passed?'<span class="pl-tag ok">'+esc(pt('passLbl'))+'</span>':'<span class="pl-tag bad">'+esc(pt('failLbl'))+'</span>')+'</td><td class="c">'+act+'</td></tr>';
   }).join('');
-  var next=allPassed
+  var next=st.ok
     ?'<div class="pl-next ok"><div><b>'+esc(pt('nextStepTitle'))+'</b><p>'+esc(pt('nextStepPass'))+'</p></div><a class="e-btn pri lg" href="exam.html?eq='+encodeURIComponent(PL.equip)+'">'+esc(pt('goExamBtn'))+' →</a></div>'
-    :'<div class="pl-next"><div><b>'+esc(pt('nextStepTitle'))+'</b><p>'+esc(pt('nextStepFail'))+'</p></div><a class="e-btn" href="exam.html?eq='+encodeURIComponent(PL.equip)+'">'+esc(pt('goExamBtn'))+'</a></div>';
+    :'<div class="pl-next"><div><b>'+esc(pt('nextStepTitle'))+'</b><p>'+esc(pt('nextStepFail'))+'</p></div>'+(open?'<a class="e-btn" href="'+examHref(PL.equip)+'">'+esc(pt('goExamBtn'))+'</a>':'')+'</div>';
   root.innerHTML='<div class="pl-done">'
-    +'<div class="pl-done-hd">'+ringSvg(Math.round(pc/secs.length*100),96)+'<div><h1>'+esc(pt('doneTitle'))+'</h1>'
+    +'<div class="pl-done-hd">'+ringSvg(st.qPct,96)+'<div><h1>'+esc(pt(st.ok?'doneTitle':'doneTitleRetry'))+'</h1>'
     +'<p>'+esc(PL.record.name)+' ('+esc(PL.record.org)+'), '+esc(equipmentName(PL.equip,langKey()))+'</p>'
-    +'<p class="pl-done-st '+(allPassed?'ok':'bad')+'">'+esc(allPassed?pt('allPassedMsg'):pt('notAllPassedMsg'))+' ('+stats.correct+'/'+stats.total+', '+stats.pct+'%)</p></div></div>'
+    +'<p class="pl-done-st '+(st.ok?'ok':'bad')+'">'+esc(st.ok?pt('allPassedMsg'):preNeedTx(st))+' ('+st.correct+'/'+st.quizTotal+')</p></div></div>'
     +next
     +'<div class="pl-tbl-wrap"><table class="pl-tbl"><thead><tr><th>'+esc(pt('colSection'))+'</th><th>'+esc(pt('colTitle'))+'</th><th>'+esc(pt('colScore'))+'</th><th>'+esc(pt('colAttempts'))+'</th><th>'+esc(pt('colResult'))+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
     +'<div class="pl-done-ft"><button class="e-btn" onclick="backToCourses()">'+esc(pt('goCourseBtn'))+'</button></div>'

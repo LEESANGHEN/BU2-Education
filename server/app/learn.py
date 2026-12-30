@@ -13,7 +13,9 @@ from pydantic import BaseModel
 from . import db
 
 router = APIRouter()
-PASS_RATIO = 0.8
+PASS_RATIO = 0.8               # 필기평가 합격, 사전학습 섹션 통과(1~2문항이라 사실상 다 맞혀야 통과)
+PRE_PASS_PCT = 60              # 사전학습 전체 정답률이 이 이상이면 필기평가가 열린다
+HELP_AFTER = 3                 # 한 섹션을 이보다 많이 풀고도 통과하지 못하면 관리자에게 「도움 필요」로 보인다(막지는 않는다)
 EXAM_SIZE = 20
 EXAM_TIME_LIMIT_SEC = 30 * 60
 EXAM_GRACE_SEC = 60
@@ -69,7 +71,8 @@ def _clean_progress(p) -> Optional[dict]:
             picks[_s(k, 5)] = _i(p["picks"][k], 0, 20)
     return {"viewed": bool(p.get("viewed")), "quizScore": score, "quizTotal": total,
             "passed": total > 0 and score / total >= PASS_RATIO,  # 합격은 점수로 다시 계산
-            "attempts": _i(p.get("attempts"), 0, 50), "picks": picks, "rv": bool(p.get("rv"))}
+            "attempts": _i(p.get("attempts"), 0, 9999), "at": _i(p.get("at"), 0, 9999),  # at: 점수·고른 답이 몇 번째 응시의 것인지(0 = attempts 와 같음)
+            "picks": picks, "rv": bool(p.get("rv"))}
 
 def _clean_course(c) -> dict:
     c = c if isinstance(c, dict) else {}
@@ -93,19 +96,20 @@ def _clean_record(rec: dict) -> dict:
             "startedAt": _s(rec.get("startedAt"), 40),
             "courses": {eq: _clean_course(courses[eq]) for eq in list(courses)[:10] if EQUIP_RE.match(eq)}}
 
-MAX_ATTEMPTS = 3  # 섹션 퀴즈 응시 횟수(첫 응시 포함), prelearn.js 와 같은 값
-
 def _merge_prog(o, i):
     """제출한 섹션 결과는 그대로 둔다. 예외는 미통과 섹션의 재응시 하나뿐:
-    슬라이드를 끝까지 다시 봤다는 표시(rv)가 먼저 저장돼 있고, 응시 횟수가 정확히 1 늘었고, 한도 안일 때만 새 결과를 받는다."""
+    슬라이드를 끝까지 다시 봤다는 표시(rv)가 먼저 저장돼 있고, 응시 횟수가 정확히 1 늘었을 때만 새 결과를 받는다.
+    횟수 제한은 없고, 점수는 지금까지 가장 높은 것을 남긴다."""
     if not o:
         return i
     if not i or o.get("passed"):
         return o
     oa, ia = o.get("attempts") or 1, i.get("attempts") or 1
-    if o.get("rv") and ia == oa + 1 and ia <= MAX_ATTEMPTS:
+    if o.get("rv") and ia == oa + 1:
+        if i["quizScore"] * o["quizTotal"] < o["quizScore"] * i["quizTotal"]:
+            return {**o, "at": o.get("at") or oa, "attempts": ia, "rv": False}
         return {**i, "rv": False}
-    if i.get("rv") and ia == oa and oa < MAX_ATTEMPTS:
+    if i.get("rv") and ia == oa:
         return {**o, "rv": True}
     return o
 
@@ -189,9 +193,20 @@ def _kst_date(iso) -> Optional[str]:
 def _unlocked_set(u) -> set:
     return {x for x in (u["exam_unlock"] or "").split(",") if x}
 
+def _pre_state(codes, prog: dict) -> dict:
+    """사전학습 상태. 모든 섹션을 냈고 전체 정답률이 기준 이상이면 done, 모자라면 need(더 맞혀야 할 문항 수)"""
+    got = [(c, prog[c]) for c in codes if c in prog]
+    correct, total = sum(p.get("quizScore") or 0 for _, p in got), sum(p.get("quizTotal") or 0 for _, p in got)
+    all_in, enough = len(got) == len(codes), total > 0 and correct * 100 >= PRE_PASS_PCT * total
+    return {"submitted": len(got), "passed": sum(1 for _, p in got if p.get("passed")), "correct": correct, "quizTotal": total,
+            "prePct": correct * 100 // total if total else None, "prelearnDone": all_in and enough,
+            "need": max(0, -(-PRE_PASS_PCT * total // 100) - correct) if all_in else None,
+            "weak": [c for c, p in got if not p.get("passed")],
+            "stuck": [c for c, p in got if not p.get("passed") and (p.get("attempts") or 1) > HELP_AFTER]}
+
 def course_status(u, rec=None, results=None) -> dict:
     """설비별 진행: 사전학습 제출·통과 섹션, 필기평가가 열렸는지, 오늘 남은 응시, 최고 점수, 이수일.
-    필기평가는 교육생·직원 모두 사전학습 모든 섹션의 퀴즈를 낸 뒤 열린다(통과 여부와 무관).
+    필기평가는 교육생·직원 모두 사전학습 모든 섹션의 퀴즈를 내고 전체 정답률이 60% 이상이면 열린다.
     관리자 본인과, 관리자가 열어 준 설비만 바로 열린다. 하루 응시 횟수는 직원에게 두지 않는다."""
     if rec is None:
         r = db.q1("SELECT rec FROM prelearn WHERE user_id=?", (u["id"],))
@@ -206,14 +221,13 @@ def course_status(u, rec=None, results=None) -> dict:
     out = {}
     for eq, codes in COURSE_SECTIONS.items():
         prog = ((rec.get("courses") or {}).get(eq) or {}).get("progress") or {}
-        sub = sum(1 for c in codes if c in prog)
-        passed = sum(1 for c in codes if (prog.get(c) or {}).get("passed"))
+        pre = _pre_state(codes, prog)
         mine = [x for x in results if x.get("equipment") == eq]
         first_pass = next((x for x in mine if x.get("passed")), None)
         used = started_today.get(eq, 0)
-        out[eq] = {"sections": len(codes), "submitted": sub, "passed": passed,
-                   "prelearnDone": sub == len(codes), "started": bool(prog),
-                   "examOpen": admin or eq in opened or sub == len(codes), "openedByAdmin": eq in opened,
+        is_open = admin or eq in opened or pre["prelearnDone"]
+        out[eq] = {"sections": len(codes), **pre, "started": bool(prog),
+                   "examOpen": is_open, "openedByAdmin": eq in opened, "needHelp": bool(pre["stuck"]) and not is_open,
                    "examTries": len(mine), "best": max((x.get("pct", 0) for x in mine), default=None),
                    "todayLeft": None if staff else max(0, EXAM_DAILY_LIMIT - used),
                    "completedAt": _kst_date(first_pass.get("submittedAt")) if first_pass else None}
@@ -221,7 +235,7 @@ def course_status(u, rec=None, results=None) -> dict:
 
 @router.get("/api/course/status")
 def course_status_api(u=Depends(_need_user)):
-    return {"courses": course_status(u), "dailyLimit": EXAM_DAILY_LIMIT, "passRatio": PASS_RATIO,
+    return {"courses": course_status(u), "dailyLimit": EXAM_DAILY_LIMIT, "passRatio": PASS_RATIO, "prePassPct": PRE_PASS_PCT,
             "accessUntil": u["access_until"] if u["kind"] == "external" else None}
 
 
@@ -425,7 +439,7 @@ def admin_learning(a=Depends(_need_admin)):
         people.append({"id": u["id"], "name": u["name"], "org": u["org"], "email": u["email"], "kind": u["kind"], "admin": admin,
                        "accessUntil": u["access_until"], "lastActivityAt": (recs_by_user.get(u["id"]) or {}).get("lastActivityAt"),
                        "courses": course_status(u, recs_by_user.get(u["id"], {}), by_user.get(u["id"], []))})
-    return {"records": recs, "examResults": exams, "people": people, "dailyLimit": EXAM_DAILY_LIMIT,
+    return {"records": recs, "examResults": exams, "people": people, "dailyLimit": EXAM_DAILY_LIMIT, "prePassPct": PRE_PASS_PCT, "helpAfter": HELP_AFTER,
             "quizOverrides": get_content("quiz_overrides"), "examBank": get_content("exam_bank")}
 
 class ExamUnlockIn(BaseModel):

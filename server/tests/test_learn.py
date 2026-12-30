@@ -22,6 +22,12 @@ def finish_prelearn(c, eq="smtv", passed=True):
     prog = {code: {"viewed": True, "quizScore": 2 if passed else 0, "quizTotal": 2, "attempts": 1} for code in learn.COURSE_SECTIONS[eq]}
     assert J(c, "/api/prelearn", {"record": {"courses": {eq: {"startedAt": "t0", "progress": prog}}}}).status_code == 200
 
+def retake(c, code, att, score, eq="smtv"):
+    """att 번째까지 푼 섹션을 다시 보고(rv) att+1 번째로 다시 푼다"""
+    save = lambda p: J(c, "/api/prelearn", {"record": {"courses": {eq: {"startedAt": "t0", "progress": {code: p}}}}}).json()["record"]["courses"][eq]["progress"][code]
+    save({"quizScore": 0, "quizTotal": 2, "attempts": att, "rv": True})
+    return save({"quizScore": score, "quizTotal": 2, "attempts": att + 1, "picks": {"0": att}})
+
 def test_learning_needs_login(client):
     assert client.get("/api/prelearn").status_code == 401
     assert J(client, "/api/exam/start", {"equipment": "smtv"}).status_code == 401
@@ -98,7 +104,7 @@ def test_admin_overrides_and_delete(client):
     assert any(a["action"] == "prelearn_delete" for a in admin.get("/api/admin/audit").json()["items"])
 
 def test_prelearn_retake_rules(client):
-    """미통과 섹션 재응시: 슬라이드를 다시 본 표시(rv)가 먼저 있어야 하고, 한 번에 1회씩, 최대 3회. 통과한 섹션은 못 바꾼다."""
+    """미통과 섹션 재응시: 슬라이드를 다시 본 표시(rv)가 먼저 있어야 하고, 한 번에 1회씩. 통과한 섹션은 못 바꾼다."""
     learner(client)
     def save(progress, last=None):
         c = {"startedAt": "t0", "progress": progress}
@@ -118,17 +124,26 @@ def test_prelearn_retake_rules(client):
     assert save({"1.1": fail(3, 0, True)})["progress"]["1.1"]["rv"] is False       # 통과 뒤에는 그대로
     assert save({"1.2": fail(2, 0)})["progress"]["1.2"]["passed"]                  # 통과한 섹션은 못 바꾼다
 
-def test_prelearn_retake_limit(client):
-    learner(client)
-    def save(p):
-        return J(client, "/api/prelearn", {"record": {"courses": {"smtv": {"startedAt": "t0", "progress": {"2.1": p}}}}}).json()["record"]["courses"]["smtv"]["progress"]["2.1"]
-    f = lambda att, rv=False: {"quizScore": 0, "quizTotal": 2, "attempts": att, "rv": rv}
-    save(f(1)); save(f(1, True)); save(f(2)); save(f(2, True)); save(f(3))
-    assert save(f(3, True))["rv"] is False and save(f(4))["attempts"] == 3          # 3회 다 쓰면 끝
+def test_prelearn_retake_has_no_limit_and_keeps_best(client):
+    admin = learner(client)
+    J(client, "/api/prelearn", {"record": {"courses": {"smtv": {"startedAt": "t0", "progress": {"1.1.1": {"quizScore": 0, "quizTotal": 2, "attempts": 1}}}}}})
+    p = retake(client, "1.1.1", 1, 1); assert (p["quizScore"], p["attempts"], p["picks"]) == (1, 2, {"0": 1})
+    p = retake(client, "1.1.1", 2, 0)                                                   # 낮아져도 높은 점수와 그때 고른 답이 남는다
+    assert (p["quizScore"], p["attempts"], p["at"], p["picks"]) == (1, 3, 2, {"0": 1})
+    row = lambda: [x for x in admin.get("/api/admin/learning").json()["people"] if x["email"] == "agent@vn.example"][0]
+    assert not row()["courses"]["smtv"]["needHelp"]                                   # 3번까지는 표시하지 않는다
+    retake(client, "1.1.1", 3, 0); c = row()["courses"]["smtv"]
+    assert c["needHelp"] and c["stuck"] == ["1.1.1"]                                    # 4번째에도 못 넘으면 도움 필요
+    uid = row()["id"]
+    J(admin, f"/api/admin/users/{uid}/exam-unlock", {"equipment": "smtv", "open": True}); assert not row()["courses"]["smtv"]["needHelp"]
+    J(admin, f"/api/admin/users/{uid}/exam-unlock", {"equipment": "smtv", "open": False})
+    for i in range(4, 60): p = retake(client, "1.1.1", i, 0)
+    assert p["attempts"] == 60                                                        # 막히지 않는다
+    p = retake(client, "1.1.1", 60, 2); assert p["passed"] and not row()["courses"]["smtv"]["needHelp"]
 
 
 # ── 과정: 사전학습 → 필기평가 → 이수 ──
-def test_exam_opens_after_prelearn_even_if_not_all_passed(client):
+def test_exam_opens_at_60_percent(client):
     admin = learner(client)
     J(admin, "/api/admin/learning/exam-bank", {"value": BANK})
     st = client.get("/api/course/status").json()["courses"]["smtv"]
@@ -139,9 +154,17 @@ def test_exam_opens_after_prelearn_even_if_not_all_passed(client):
     codes = learn.COURSE_SECTIONS["smtv"]
     J(client, "/api/prelearn", {"record": {"courses": {"smtv": {"progress": {c: {"quizScore": 0, "quizTotal": 2, "attempts": 1} for c in codes[:-1]}}}}})
     assert client.get("/api/course/status").json()["courses"]["smtv"]["examOpen"] is False
-    finish_prelearn(client, passed=False)  # 퀴즈를 못 넘었어도 다 냈으면 열린다(쉬운 규칙)
+    # 다 냈어도 정답률이 60% 미만이면 잠겨 있고, 더 맞혀야 할 문항 수를 알려 준다(16섹션 32문항 → 20개부터)
+    n = len(codes); assert n == 16
+    J(client, "/api/prelearn", {"record": {"courses": {"smtv": {"progress": {codes[-1]: {"quizScore": 0, "quizTotal": 2, "attempts": 1}}}}}})
     st = client.get("/api/course/status").json()["courses"]["smtv"]
-    assert st["examOpen"] and st["prelearnDone"] and st["passed"] == 0
+    assert not st["examOpen"] and not st["prelearnDone"] and (st["prePct"], st["need"], len(st["weak"])) == (0, 20, 16)
+    assert J(client, "/api/exam/start", {"equipment": "smtv"}).json()["detail"] == "prelearn_required"
+    for i, c in enumerate(codes[:10]):
+        retake(client, c, 1, 2)
+        st = client.get("/api/course/status").json()["courses"]["smtv"]
+        assert st["need"] == 20 - 2 * (i + 1) and st["examOpen"] is (i == 9)
+    assert st["prelearnDone"] and st["passed"] == 10 and st["prePct"] == 62   # 통과 못 한 섹션이 있어도 전체가 넘으면 열린다
     assert J(client, "/api/exam/start", {"equipment": "smtv"}).status_code == 200
     # 다른 설비는 따로 잠김
     assert client.get("/api/course/status").json()["courses"]["nbga"]["examOpen"] is False
@@ -187,7 +210,7 @@ def test_staff_needs_prelearn_too_but_no_daily_limit(client):
     J(admin, f"/api/admin/users/{people[0]['id']}/exam-unlock", {"equipment": "nbga", "open": True})
     c = kim.get("/api/course/status").json()["courses"]; assert c["nbga"]["examOpen"] and not c["smtv"]["examOpen"]
     assert admin.get("/api/course/status").json()["courses"]["smtv"]["examOpen"]  # 관리자는 점검용으로 바로 열림
-    finish_prelearn(kim, passed=False)
+    finish_prelearn(kim)
     assert kim.get("/api/course/status").json()["courses"]["smtv"]["examOpen"]
     for _ in range(4):
         assert J(kim, "/api/exam/start", {"equipment": "smtv"}).status_code == 200

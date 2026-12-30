@@ -42,14 +42,15 @@ function laCourseRows(){
     eqs.forEach(function(eq){if(LA.eq!=='all'&&LA.eq!==eq)return;var c=p.courses[eq];
       rows.push({p:p,eq:eq,c:c,d:d,urgent:p.kind==='external'&&!c.completedAt&&d!=null&&d>=0&&d<=7});});
   });
-  rows.sort(function(a,b){return (b.urgent-a.urgent)||String(b.p.lastActivityAt||'').localeCompare(String(a.p.lastActivityAt||''));});
+  rows.sort(function(a,b){var h=function(r){return r.c&&r.c.needHelp?1:0;};return (b.urgent-a.urgent)||(h(b)-h(a))||String(b.p.lastActivityAt||'').localeCompare(String(a.p.lastActivityAt||''));});
   return rows;
 }
 function laCourseHtml(){
   var rows=laCourseRows();
   if(!rows.length)return '<div class="m-empty">아직 과정을 시작한 교육생이 없습니다.</div>';
-  var seen={},urgent=0;rows.forEach(function(r){if(r.urgent&&!seen[r.p.id]){seen[r.p.id]=1;urgent++;}}); // 사람 수(한 사람이 설비 둘이면 한 명)
+  var seen={},urgent=0,hs={},help=0;rows.forEach(function(r){if(r.c&&r.c.needHelp&&!hs[r.p.id]){hs[r.p.id]=1;help++;}});rows.forEach(function(r){if(r.urgent&&!seen[r.p.id]){seen[r.p.id]=1;urgent++;}}); // 사람 수(한 사람이 설비 둘이면 한 명)
   return (urgent?'<div class="e-msg warn" style="margin-bottom:12px">열람 기간이 7일 안에 끝나는데 아직 이수하지 않은 교육생이 '+urgent+'명 있습니다. 맨 위에 모아 두었습니다.</div>':'')
+    +(help?'<div class="e-msg warn" style="margin-bottom:12px">같은 섹션을 '+LA.data.helpAfter+'번 넘게 풀고도 통과하지 못한 사람이 '+help+'명 있습니다. 내용을 설명해 주거나 「평가 바로 열기」로 열어 주세요.</div>':'')
     +'<table class="a-table"><thead><tr><th>교육생</th><th>설비</th><th style="width:170px">사전학습</th><th>필기평가</th><th>이수</th><th>열람 종료</th><th></th></tr></thead><tbody>'
     +rows.map(function(r){
       var p=r.p,c=r.c;
@@ -63,19 +64,27 @@ function laCourseHtml(){
       var act='';
       if(!p.admin&&!c.prelearnDone&&!c.completedAt)act=c.openedByAdmin?'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',false)">평가 다시 잠그기</button>':'<button class="e-btn sm" onclick="laUnlock('+p.id+',\''+r.eq+'\',true)">평가 바로 열기</button>';
       return '<tr'+(r.urgent?' class="la-urgent"':'')+'>'+who+'<td>'+eesc(laEqName(r.eq))+(p.kind==='internal'?' <span class="e-badge">직원</span>':'')+'</td>'
-        +'<td><div class="la-bar"><i style="width:'+w+'%"></i></div><span class="la-num">'+c.submitted+'/'+c.sections+'</span></td>'
+        +'<td><div class="la-bar"><i style="width:'+w+'%"></i></div><span class="la-num">'+c.submitted+'/'+c.sections+'</span>'+laPreNote(p,r.eq,c)+'</td>'
         +'<td>'+ex+'</td>'
         +'<td>'+(c.completedAt?'<span class="e-badge ok">'+eesc(String(c.completedAt).slice(0,10))+'</span>':'<span style="color:var(--e-tx3)">-</span>')+'</td>'
         +'<td style="font-size:13px">'+end+'</td><td><div class="a-acts">'+act+'</div></td></tr>';
     }).join('')+'</tbody></table>'
-    +'<p class="la-note">필기평가는 교육생과 직원 모두 사전학습의 모든 섹션 퀴즈를 내면 열립니다(통과 여부와 무관). 관리자는 바로 볼 수 있습니다. 외부 교육생은 설비마다 하루 '+(LA.data.dailyLimit||3)+'회까지 볼 수 있고, 합격하면 이수로 바뀝니다. 경력자나 재교육 대상은 「평가 바로 열기」로 사전학습 없이 열어 줄 수 있습니다.</p>';
+    +'<p class="la-note">필기평가는 교육생과 직원 모두 사전학습의 모든 섹션 퀴즈를 내고 전체 정답률이 '+LA.data.prePassPct+'% 이상이면 열립니다. 관리자는 바로 볼 수 있습니다. 외부 교육생은 설비마다 하루 '+(LA.data.dailyLimit||3)+'회까지 볼 수 있고, 합격하면 이수로 바뀝니다. 경력자나 재교육 대상은 「평가 바로 열기」로 사전학습 없이 열어 줄 수 있습니다.</p>';
+}
+/* 사전학습 칸 아래 줄: 정답률, 도움 필요 표시, 틀린 섹션 수(누르면 섹션별 점수) */
+function laPreNote(p,eq,c){
+  if(c.prePct==null)return '';
+  var rec=LA.data.records.filter(function(x){return x.email===p.email;})[0];
+  return '<div class="la-pre">정답률 '+c.prePct+'%'
+    +(c.weak.length&&rec?' <button class="e-link" onclick="laDetail(\''+eesc(rec.id)+'\',\''+eq+'\')">취약 섹션 '+c.weak.length+'개</button>':'')
+    +(c.needHelp?' <span class="e-badge warn">도움 필요</span>':'')+'</div>';
 }
 /* 평가 바로 열기·다시 잠그기: 확인 창 한 번(GitHub 「Change role」 처럼) */
 function laUnlock(uid,eq,on){
   var p=(LA.data.people||[]).filter(function(x){return x.id===uid;})[0];if(!p)return;
   var label=on?'평가 바로 열기':'평가 다시 잠그기';
   eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+label+'</h2><p class="sub"><b>'+eesc(p.name)+'</b> ('+eesc(p.email)+'), '+eesc(laEqName(eq))+'. '
-    +(on?'사전학습을 마치지 않아도 바로 필기평가를 볼 수 있게 됩니다.':'다시 사전학습을 모두 마쳐야 필기평가를 볼 수 있습니다.')+'</p>'
+    +(on?'사전학습을 마치지 않아도 바로 필기평가를 볼 수 있게 됩니다.':'다시 사전학습 기준을 넘어야 필기평가를 볼 수 있습니다.')+'</p>'
     +'<div id="eduMsgBox"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="e-btn" onclick="eduCloseModal()">취소</button>'
     +'<button class="e-btn pri" onclick="laDoUnlock('+uid+',\''+eq+'\','+on+',this)">'+label+'</button></div></div>');
 }
@@ -90,7 +99,7 @@ function laPrelearnHtml(){
   return '<table class="a-table"><thead><tr><th>교육생</th><th>설비</th><th style="width:200px">통과한 섹션</th><th>퀴즈 정답</th><th>시작</th><th>최근 학습</th><th>상태</th><th></th></tr></thead><tbody>'
     +rows.map(function(x){
       var st=laStats(x.c,x.eq),w=st.secs?Math.round(st.passed/st.secs*100):0;
-      var badge=!x.c.completedAt?'<span class="e-badge">진행 중</span>':(st.total&&st.pct>=80?'<span class="e-badge ok">기준 충족</span>':'<span class="e-badge bad">L1 재교육</span>');
+      var badge=!x.c.completedAt?'<span class="e-badge">진행 중</span>':(st.total&&st.correct*100>=LA.data.prePassPct*st.total?'<span class="e-badge ok">기준 충족</span>':'<span class="e-badge bad">재응시 필요</span>');
       return '<tr><td class="who"><b>'+eesc(x.r.name)+'</b><span>'+eesc(x.r.org)+' · '+eesc(x.r.email)+'</span></td>'
         +'<td>'+eesc(laEqName(x.eq))+'</td>'
         +'<td><div class="la-bar"><i style="width:'+w+'%"></i></div><span class="la-num">'+st.passed+'/'+st.secs+'</span></td>'
@@ -100,14 +109,14 @@ function laPrelearnHtml(){
         +'<td>'+badge+'</td>'
         +'<td><button class="e-btn sm" onclick="laDetail(\''+eesc(x.r.id)+'\',\''+eesc(x.eq)+'\')">자세히</button></td></tr>';
     }).join('')+'</tbody></table>'
-    +'<p class="la-note">상태 기준: 모든 섹션을 마쳤고 퀴즈 전체 정답률이 80% 이상이면 기준 충족, 아니면 방문 때 L1부터 교육합니다.</p>';
+    +'<p class="la-note">상태 기준: 모든 섹션을 마쳤고 퀴즈 전체 정답률이 '+LA.data.prePassPct+'% 이상이면 기준 충족입니다. 못 미치면 통과하지 못한 섹션을 횟수 제한 없이 다시 풉니다.</p>';
 }
 function laDetail(id,eq){
   var r=LA.data.records.filter(function(x){return x.id===id;})[0];if(!r)return;
   var c=r.courses[eq],st=laStats(c,eq);
   var rows=laSecs(eq).map(function(s){
     var p=c.progress&&c.progress[s.code];
-    return '<tr><td>'+eesc(s.code)+'</td><td>'+eesc((s.title&&s.title.ko)||'')+'</td><td>'+(p?p.quizScore+'/'+p.quizTotal:'-')+'</td><td>'+(p?(p.attempts||1):'-')+'</td><td>'+(p?(p.passed?'<span class="e-badge ok">통과</span>':'<span class="e-badge bad">미통과</span>'):'<span style="color:var(--e-tx3)">안 함</span>')+'</td></tr>';
+    return '<tr><td>'+eesc(s.code)+'</td><td>'+eesc((s.title&&s.title.ko)||'')+'</td><td>'+(p?p.quizScore+'/'+p.quizTotal:'-')+'</td><td>'+(p?(p.attempts||1):'-')+'</td><td>'+(p?(p.passed?'<span class="e-badge ok">통과</span>':'<span class="e-badge bad">미통과</span>'+((p.attempts||1)>LA.data.helpAfter?' <span class="e-badge warn">도움 필요</span>':'')):'<span style="color:var(--e-tx3)">안 함</span>')+'</td></tr>';
   }).join('');
   eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+eesc(r.name)+' · '+eesc(laEqName(eq))+'</h2><p class="sub">'+eesc(r.org)+' · '+eesc(r.email)+(r.contact?' · '+eesc(r.contact):'')+'</p>'
     +'<p style="font-size:14px;margin:0 0 12px">통과 '+st.passed+'/'+st.secs+'섹션, 퀴즈 정답 '+st.correct+'/'+st.total+(st.total?' ('+st.pct+'%)':'')+', 시작 '+eesc(laKst(c.startedAt).slice(0,10))+(c.completedAt?', 완료 '+eesc(laKst(c.completedAt).slice(0,10)):'')+'</p>'
