@@ -36,8 +36,10 @@ MS_CLIENT_SECRET = os.environ.get("EDU_MS_CLIENT_SECRET", "").strip()
 COOKIE = "edu_sid"
 SESSION_HOURS = 12
 SESSION_LONG_DAYS = 14
-FAIL_LIMIT, FAIL_WINDOW_MIN = 5, 15
-SIGNUP_LIMIT_PER_HOUR = 5
+FAIL_LIMIT, FAIL_WINDOW_MIN = 5, 15    # 계정마다
+# 고객사 한 곳은 여러 명이 같은 인터넷 주소를 쓴다 → 주소 단위 제한은 한 반이 함께 써도 막히지 않을 만큼 넉넉히
+FAIL_LIMIT_IP = 30
+SIGNUP_LIMIT_PER_HOUR = 30
 DEFAULT_ACCESS_DAYS = 90
 
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
@@ -118,8 +120,12 @@ def notify_inquiry(cat: str, equip: str, name: str, org: str, message: str, open
 
 
 # ── 공통 ──
+def today_kst() -> dt.date:
+    """열람 기간은 한국 날짜로 센다. 서버 시계는 UTC 라 그대로 쓰면 오전 9시까지 어제로 본다"""
+    return (now_utc() + dt.timedelta(hours=9)).date()
+
 def today() -> str:
-    return dt.date.today().isoformat()
+    return today_kst().isoformat()
 
 def now_utc() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
@@ -218,7 +224,7 @@ def need_admin(req: Request):
 def _too_many(keys) -> bool:
     for k in keys:
         n = db.q1(f"SELECT COUNT(*) n FROM login_fail WHERE key=? AND at > datetime('now','-{FAIL_WINDOW_MIN} minutes')", (k,))["n"]
-        if n >= FAIL_LIMIT:
+        if n >= (FAIL_LIMIT_IP if k.startswith("i:") else FAIL_LIMIT):
             return True
     return False
 
@@ -583,7 +589,7 @@ def _target(uid: int, c):
 @app.post("/api/admin/users/{uid}/approve")
 def admin_approve(uid: int, body: ApproveIn, req: Request, a=Depends(need_admin)):
     af = body.access_from or today()
-    au = body.access_until or (dt.date.today() + dt.timedelta(days=DEFAULT_ACCESS_DAYS)).isoformat()
+    au = body.access_until or (today_kst() + dt.timedelta(days=DEFAULT_ACCESS_DAYS)).isoformat()
     if not (_date_ok(af) and _date_ok(au)) or au < af:
         err(400, "bad_period")
     with db.tx() as c:

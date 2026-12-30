@@ -28,8 +28,8 @@ function amRow(u){
     +'<td>'+eesc(u.org)+'</td>'
     +'<td>'+amStateBadge(u)+'</td>'
     +'<td>'+(u.access_until?eesc(amDate(u.access_from))+' ~ '+eesc(amDate(u.access_until)):'<span style="color:var(--e-tx3)">-</span>')+'</td>'
-    +'<td style="color:var(--e-tx3);font-size:13px">'+eesc(amDate(u.created_at))+'</td>'
-    +'<td style="color:var(--e-tx3);font-size:13px">'+eesc(amDate(u.last_login_at))+'</td>'
+    +'<td style="color:var(--e-tx3);font-size:13px">'+eesc(amDate(amKst(u.created_at)))+'</td>'
+    +'<td style="color:var(--e-tx3);font-size:13px">'+eesc(amDate(amKst(u.last_login_at)))+'</td>'
     +'<td><div class="a-acts">'+acts+'</div></td></tr>';
 }
 function amRender(){
@@ -49,8 +49,8 @@ function amRender(){
     body=AM.inq?(AM.inq.length?'<div class="a-inq">'+AM.inq.map(amInqRow).join('')+'</div>':'<div class="m-empty">받은 문의가 없습니다.</div>')
       :'<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
   }else if(AM.tab==='audit'){
-    var rows=(AM.audit||[]).map(function(a){return '<tr><td style="white-space:nowrap;font-size:13px">'+eesc(a.at)+'</td><td>'+eesc(a.actor)+'</td><td>'+eesc(a.action)+'</td><td>'+eesc(a.target)+'</td><td>'+eesc(a.detail)+'</td><td style="font-size:12px;color:var(--e-tx3)">'+eesc(a.ip||'')+'</td></tr>';}).join('');
-    body=AM.audit?'<table class="a-table"><thead><tr><th>시각(UTC)</th><th>처리자</th><th>작업</th><th>대상</th><th>내용</th><th>IP</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="m-empty">기록이 없습니다.</td></tr>')+'</tbody></table>'
+    var rows=(AM.audit||[]).map(function(a){return '<tr><td style="white-space:nowrap;font-size:13px">'+eesc(amKst(a.at))+'</td><td>'+eesc(a.actor)+'</td><td>'+eesc(a.action)+'</td><td>'+eesc(a.target)+'</td><td>'+eesc(a.detail)+'</td><td style="font-size:12px;color:var(--e-tx3)">'+eesc(a.ip||'')+'</td></tr>';}).join('');
+    body=AM.audit?'<table class="a-table"><thead><tr><th>시각</th><th>처리자</th><th>작업</th><th>대상</th><th>내용</th><th>IP</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="m-empty">기록이 없습니다.</td></tr>')+'</tbody></table>'
       :'<div class="e-spin"><img src="Images/spinner.svg" alt="불러오는 중"></div>';
   }else if(AM.tab==='staff'){
     var me=((window.EDU&&EDU.user)||{}).email||'';
@@ -61,8 +61,8 @@ function amRender(){
         var badge=u.base_admin?' <span class="e-badge pri">고정 관리자</span>':(u.admin?' <span class="e-badge pri">관리자</span>':'');
         var act=u.base_admin?'':(u.admin?(u.email===me?'':'<button class="e-btn sm" onclick="amAdminSet('+u.id+',false)">관리자 해제</button>'):'<button class="e-btn sm" onclick="amAdminSet('+u.id+',true)">관리자로 지정</button>');
         return '<tr><td><b>'+eesc(u.name)+'</b>'+badge+'</td><td>'+eesc(u.email)+'</td>'
-          +'<td style="font-size:13px">'+(u.last_login_at?eesc(amDate(u.created_at)):'<span style="color:var(--e-tx3)">아직 로그인 안 함</span>')+'</td>'
-          +'<td style="font-size:13px">'+eesc(amDate(u.last_login_at))+'</td><td><div class="a-acts">'+act+'</div></td></tr>';}).join('')
+          +'<td style="font-size:13px">'+(u.last_login_at?eesc(amDate(amKst(u.created_at))):'<span style="color:var(--e-tx3)">아직 로그인 안 함</span>')+'</td>'
+          +'<td style="font-size:13px">'+eesc(amDate(amKst(u.last_login_at)))+'</td><td><div class="a-acts">'+act+'</div></td></tr>';}).join('')
       +'</tbody></table>';
   }else{
     var list=groups[AM.tab];
@@ -70,7 +70,7 @@ function amRender(){
       :'<div class="m-empty">'+(AM.tab==='pending'?'승인을 기다리는 가입 신청이 없습니다.':'해당하는 교육생이 없습니다.')+'</div>';
   }
   root.innerHTML='<div class="e-wrap m-head"><h1>교육 관리</h1><p>외부 교육생 가입 승인과 열람 기간, 문의, 사전학습·필기평가 결과, 퀴즈와 평가 문제를 여기서 관리합니다.</p></div>'
-    +'<div class="m-bar"><div class="e-wrap m-bar-in"><div class="e-tabs">'+tabs+'</div><button class="e-btn sm" style="margin-left:auto" onclick="amLoad()">새로고침</button></div></div>'
+    +'<div class="m-bar"><div class="e-wrap m-bar-in"><div class="e-tabs">'+tabs+'</div><button class="e-btn sm" style="margin-left:auto" onclick="if(laQaGuard())amLoad()">새로고침</button></div></div>'
     +'<div class="e-wrap m-body">'+body+'</div>';
 }
 /* 문의: 받은편지함처럼 한 건씩 카드. 답장은 담당자 Outlook(메일 앱)으로 연다 */

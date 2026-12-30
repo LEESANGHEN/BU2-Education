@@ -94,7 +94,7 @@ function laPrelearnHtml(){
         +'<td>'+eesc(laEqName(x.eq))+'</td>'
         +'<td><div class="la-bar"><i style="width:'+w+'%"></i></div><span class="la-num">'+st.passed+'/'+st.secs+'</span></td>'
         +'<td>'+st.correct+'/'+st.total+(st.total?' ('+st.pct+'%)':'')+'</td>'
-        +'<td style="font-size:13px">'+eesc((x.c.startedAt||'').slice(0,10))+'</td>'
+        +'<td style="font-size:13px">'+eesc(laKst(x.c.startedAt).slice(0,10))+'</td>'
         +'<td style="font-size:13px">'+eesc(laKst(x.r.lastActivityAt))+'</td>'
         +'<td>'+badge+'</td>'
         +'<td><button class="e-btn sm" onclick="laDetail(\''+eesc(x.r.id)+'\',\''+eesc(x.eq)+'\')">자세히</button></td></tr>';
@@ -109,7 +109,7 @@ function laDetail(id,eq){
     return '<tr><td>'+eesc(s.code)+'</td><td>'+eesc((s.title&&s.title.ko)||'')+'</td><td>'+(p?p.quizScore+'/'+p.quizTotal:'-')+'</td><td>'+(p?(p.attempts||1):'-')+'</td><td>'+(p?(p.passed?'<span class="e-badge ok">통과</span>':'<span class="e-badge bad">미통과</span>'):'<span style="color:var(--e-tx3)">안 함</span>')+'</td></tr>';
   }).join('');
   eduModal(eduHead()+'<div class="e-modal-bd"><h2>'+eesc(r.name)+' · '+eesc(laEqName(eq))+'</h2><p class="sub">'+eesc(r.org)+' · '+eesc(r.email)+(r.contact?' · '+eesc(r.contact):'')+'</p>'
-    +'<p style="font-size:14px;margin:0 0 12px">통과 '+st.passed+'/'+st.secs+'섹션, 퀴즈 정답 '+st.correct+'/'+st.total+(st.total?' ('+st.pct+'%)':'')+', 시작 '+eesc((c.startedAt||'').slice(0,10))+(c.completedAt?', 완료 '+eesc(c.completedAt.slice(0,10)):'')+'</p>'
+    +'<p style="font-size:14px;margin:0 0 12px">통과 '+st.passed+'/'+st.secs+'섹션, 퀴즈 정답 '+st.correct+'/'+st.total+(st.total?' ('+st.pct+'%)':'')+', 시작 '+eesc(laKst(c.startedAt).slice(0,10))+(c.completedAt?', 완료 '+eesc(laKst(c.completedAt).slice(0,10)):'')+'</p>'
     +'<div style="max-height:50vh;overflow:auto"><table class="a-table"><thead><tr><th>섹션</th><th>제목</th><th>점수</th><th>시도</th><th>결과</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
     +'<div class="a-acts" style="margin-top:16px"><button class="e-btn sm danger" style="margin-right:auto" onclick="laDelRecord(\''+eesc(id)+'\')">이 교육생의 사전학습 기록 삭제</button><button class="e-btn sm" onclick="eduCloseModal()">닫기</button></div></div>',true);
 }
@@ -145,7 +145,11 @@ function laQaLoadPool(){
   else{var ov=((LA.data.quizOverrides||{})[q.equip]||{})[q.code];q.pool=laCopy((ov&&ov.length)?ov:((LA_QUIZ[q.equip]||{})[q.code]||[]));}
   q.dirty=false;
 }
-function laQaGuard(){return !LA.qa.dirty||confirm('저장하지 않은 수정 내용이 있습니다. 버리고 이동할까요?');}
+function laQaGuard(){
+  if(!LA.qa.dirty)return true;
+  if(!confirm('저장하지 않은 수정 내용이 있습니다. 버리고 이동할까요?'))return false;
+  LA.qa.dirty=false;LA.qa.pool=[];return true; // 버리기로 했으면 다음에 열 때 저장된 문항을 다시 불러온다
+}
 function laQaSet(k,v){if(!laQaGuard())return amRender();LA.qa[k]=v;if(k==='equip')LA.qa.code=null;laQaLoadPool();amRender();}
 function laQuestionsHtml(){
   if(!LA.data)return laSpin();
@@ -192,18 +196,27 @@ function laQaValid(){
   }
   return true;
 }
+/* 고친 섹션 하나만 보낸다. 그사이 다른 관리자가 같은 섹션을 고쳤으면 서버가 거절한다(구글 문서·위키의 편집 충돌 안내처럼) */
+function laSaveSection(key,eq,code,items){
+  var cur=((LA.data[key]||{})[eq]||{})[code]||[],sent=laCopy(items);
+  return eduApi('/api/admin/learning/section',{store:key==='examBank'?'exam':'quiz',equipment:eq,code:code,items:sent,base:cur}).then(function(){
+    var t=LA.data[key]=LA.data[key]||{};t[eq]=t[eq]||{};
+    if(sent.length)t[eq][code]=sent;else delete t[eq][code];
+  });
+}
+function laSaveErr(e,head){
+  if(e.code==='changed')return '그사이 다른 관리자가 이 섹션을 고쳤습니다. 고친 내용을 따로 적어 두고 위쪽 「새로고침」으로 최신 문제를 불러온 뒤 다시 고쳐 주세요.';
+  return head+(e.code&&e.code.indexOf('invalid')===0?': 문항 형식을 확인해 주세요.':'. 다시 시도해 주세요.');
+}
 function laQaSave(){
   if(!laQaValid())return;
   var q=LA.qa,isExam=q.store==='exam',key=isExam?'examBank':'quizOverrides';
-  var tree=laCopy(LA.data[key]||{});tree[q.equip]=tree[q.equip]||{};
-  if(q.pool.length)tree[q.equip][q.code]=q.pool;else delete tree[q.equip][q.code];
-  eduApi('/api/admin/learning/'+(isExam?'exam-bank':'quiz-overrides'),{value:tree})
-    .then(function(){LA.data[key]=tree;q.dirty=false;amRender();laToast('저장했습니다.');},function(e){alert('저장하지 못했습니다'+(e.code&&e.code.indexOf('invalid')===0?': 문항 형식을 확인해 주세요.':'. 다시 시도해 주세요.'));});
+  laSaveSection(key,q.equip,q.code,q.pool)
+    .then(function(){q.dirty=false;amRender();laToast('저장했습니다.');},function(e){alert(laSaveErr(e,'저장하지 못했습니다'));});
 }
 function laQaReset(){
   if(!confirm('이 섹션을 기본 문제로 되돌릴까요? 관리자가 고친 내용이 사라집니다.'))return;
-  var tree=laCopy(LA.data.quizOverrides||{});if(tree[LA.qa.equip])delete tree[LA.qa.equip][LA.qa.code];
-  eduApi('/api/admin/learning/quiz-overrides',{value:tree}).then(function(){LA.data.quizOverrides=tree;laQaLoadPool();amRender();laToast('기본 문제로 되돌렸습니다.');},function(){alert('되돌리지 못했습니다. 다시 시도해 주세요.');});
+  laSaveSection('quizOverrides',LA.qa.equip,LA.qa.code,[]).then(function(){laQaLoadPool();amRender();laToast('기본 문제로 되돌렸습니다.');},function(e){alert(laSaveErr(e,'되돌리지 못했습니다'));});
 }
 function laToast(msg){var t=document.createElement('div');t.className='la-toast';t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},2200);}
 window.addEventListener('beforeunload',function(e){if(LA.qa.dirty){e.preventDefault();e.returnValue='';}});

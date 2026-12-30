@@ -412,3 +412,27 @@ def test_grant_admin_rules(client):
     lee = TestClient(main.app); staff(lee, "lee@intekplus.com")
     assert J(lee, "/api/admin/staff/admin", {"email": "lee@intekplus.com", "admin": True}).status_code == 403
     assert J(TestClient(main.app), "/api/admin/staff/admin", {"email": "lee@intekplus.com", "admin": True}).status_code == 401
+
+# ── 같은 회사에서 여러 명이 쓸 때 · 한국 날짜 ──
+def test_same_ip_class_not_blocked(client):
+    h = {"x-forwarded-for": "9.9.9.9"}
+    for i in range(30):
+        r = client.post("/api/auth/signup", json={"name": "n", "email": f"t{i}@cust.example", "org": "c", "password": PW}, headers=h)
+        assert r.status_code == 200, i
+    assert client.post("/api/auth/signup", json={"name": "n", "email": "over@cust.example", "org": "c", "password": PW}, headers=h).status_code == 429
+    with db.tx() as c:
+        c.execute("UPDATE users SET status='approved',access_from='2020-01-01',access_until='2099-01-01'")
+    bad = lambda i: client.post("/api/auth/login", json={"email": f"t{i}@cust.example", "password": "x"}, headers=h).status_code
+    good = lambda i: client.post("/api/auth/login", json={"email": f"t{i}@cust.example", "password": PW}, headers=h).status_code
+    assert [bad(i) for i in range(1, 8)] == [401] * 7 and good(0) == 200   # 옆 사람들이 틀려도 나는 들어간다
+    assert [bad(9) for _ in range(5)] == [401] * 5 and good(9) == 429       # 한 계정은 지금처럼 5번
+    assert [bad(i) for i in range(10, 28)] == [401] * 18 and bad(28) == 429  # 한 주소에서 30번이면 막힌다
+
+def test_access_period_uses_korean_date(client, monkeypatch):
+    u = lambda a, b: {"status": "approved", "kind": "external", "access_from": a, "access_until": b}
+    monkeypatch.setattr(main, "now_utc", lambda: dt.datetime(2026, 12, 29, 23, 30))  # 한국 12-30 08:30
+    assert main.today() == "2026-12-30"
+    assert main.access_state(u("2026-12-30", "2027-01-30")) == "ok"
+    assert main.access_state(u("2026-12-01", "2026-12-29")) == "expired"
+    monkeypatch.setattr(main, "now_utc", lambda: dt.datetime(2026, 12, 29, 14, 59))  # 한국 12-29 23:59
+    assert main.access_state(u("2026-12-01", "2026-12-29")) == "ok" and main.access_state(u("2026-12-30", "2027-01-30")) == "not_started"

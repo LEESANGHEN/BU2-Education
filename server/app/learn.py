@@ -448,6 +448,35 @@ def _valid_tree(tree) -> bool:
 class TreeIn(BaseModel):
     value: Any
 
+class SectionIn(BaseModel):
+    store: str            # exam(필기평가 문제은행) / quiz(사전학습 퀴즈 수정본)
+    equipment: str
+    code: str
+    items: list
+    base: list = []       # 화면이 불러왔을 때의 문항. 지금 저장된 것과 다르면 그사이 다른 관리자가 고친 것이다
+
+@router.post("/api/admin/learning/section")
+def admin_save_section(body: SectionIn, req: Request, a=Depends(_need_admin)):
+    """문제 관리 화면의 저장: 섹션 하나만 바꾼다. 전체를 덮어쓰면 다른 관리자가 다른 섹션에 저장한 수정이 사라진다."""
+    key = {"exam": "exam_bank", "quiz": "quiz_overrides"}.get(body.store)
+    if not key or body.code not in COURSE_SECTIONS.get(body.equipment, []) or not _valid_pool(body.items):
+        _m().err(400, "invalid_section")
+    with db.tx() as c:
+        r = c.execute("SELECT value FROM content WHERE key=?", (key,)).fetchone()
+        tree = json.loads(r["value"]) if r else {}
+        secs = tree.setdefault(body.equipment, {})
+        if (secs.get(body.code) or []) != body.base:
+            _m().err(409, "changed")
+        if body.items:
+            secs[body.code] = body.items
+        else:
+            secs.pop(body.code, None)
+        if len(json.dumps(tree)) > 1500000:
+            _m().err(413, "too_large")
+        put_content(c, key, tree, a["email"])
+        db.audit(c, a["email"], key + "_save", f"{body.equipment} {body.code}", f"{len(body.items)}문항", _m().client_ip(req))
+    return {"ok": True}
+
 @router.post("/api/admin/learning/exam-bank")
 def admin_save_bank(body: TreeIn, req: Request, a=Depends(_need_admin)):
     if not _valid_tree(body.value):

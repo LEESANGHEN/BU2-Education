@@ -247,3 +247,21 @@ def test_off_questions_are_kept_but_not_drawn(client):
     assert "smtv" not in admin.get("/api/exam/info").json()["equipment"]
     bad = dict(on, off="yes")
     assert J(admin, "/api/admin/learning/exam-bank", {"value": {"smtv": {"1.1.1": [bad]}}}).status_code == 400
+
+def test_section_save_keeps_other_sections(client):
+    admin = learner(client)
+    url = "/api/admin/learning/section"
+    body = lambda code, items, base, store="quiz": {"store": store, "equipment": "smtv", "code": code, "items": items, "base": base}
+    get = lambda k: admin.get("/api/admin/learning").json()[k]
+    assert J(client, url, body("1.1.1", [Q(1)], [])).status_code == 403
+    # 같은 화면을 연 두 관리자가 서로 다른 섹션을 저장해도 둘 다 남는다
+    assert J(admin, url, body("1.1.1", [Q(1)], [])).json()["ok"] and J(admin, url, body("1.1.2", [Q(2)], [])).json()["ok"]
+    assert get("quizOverrides")["smtv"] == {"1.1.1": [Q(1)], "1.1.2": [Q(2)]}
+    # 같은 섹션을 옛 내용 위에서 저장하면 거절하고 그대로 둔다
+    r = J(admin, url, body("1.1.1", [Q(3)], []))
+    assert r.status_code == 409 and r.json()["detail"] == "changed" and get("quizOverrides")["smtv"]["1.1.1"] == [Q(1)]
+    assert J(admin, url, body("1.1.1", [Q(3)], [Q(1)])).json()["ok"]
+    assert J(admin, url, body("1.1.1", [], [Q(3)])).json()["ok"] and "1.1.1" not in get("quizOverrides")["smtv"]  # 기본 문제로
+    assert J(admin, url, body("1.1.1", [Q(0)], [], "exam")).json()["ok"] and get("examBank")["smtv"] == {"1.1.1": [Q(0)]}
+    for bad in (body("9.9.9", [Q()], []), body("1.1.1", [Q(5)], []), body("1.1.1", [Q()], [], "x"), dict(body("1.1.1", [Q()], []), equipment="zz")):
+        assert J(admin, url, bad).status_code == 400
